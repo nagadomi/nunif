@@ -13,7 +13,7 @@ import torch.nn as nn
 from torchvision.transforms import functional as TF
 from torchvision.utils import make_grid
 
-from nunif.modules.attention import use_math_attention
+from nunif.modules.attention import use_naive_attention
 from nunif.modules.charbonnier_loss import CharbonnierLoss
 from nunif.modules.lpips import LPIPSLoss
 from nunif.training.env import I2IEnv
@@ -167,7 +167,7 @@ class PMFEnv(I2IEnv):
 
         ones = torch.ones_like(t)
         zeros = torch.zeros_like(r)
-        with use_math_attention():
+        with use_naive_attention():
             jvp_res: Any = torch.func.jvp(u_fn, (z_t, t, r), (v_c, ones, zeros), has_aux=True)
             u, du_dt, v = jvp_res
 

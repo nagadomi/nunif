@@ -100,7 +100,7 @@ class DiTPMF(Model):
 
 
 def _test_model() -> None:
-    from nunif.modules.attention import use_math_attention
+    from nunif.modules.attention import use_naive_attention
 
     g = DiTPMF()
     x = torch.zeros((2, 3, 112, 112))
@@ -118,7 +118,7 @@ def _test_model() -> None:
         t = torch.full((2,), 0.7, device="cuda")
         r = torch.full((2,), 0.3, device="cuda")
         tx = torch.randn_like(x)
-        with torch.amp.autocast("cuda", dtype=torch.bfloat16), use_math_attention(True):
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16), use_naive_attention(True):
             jvp_res: Any = torch.func.jvp(
                 lambda z_in, t_in, r_in: g(z_in, t_in, t_in - r_in),
                 (x, t, r),

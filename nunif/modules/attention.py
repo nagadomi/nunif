@@ -42,25 +42,25 @@ except ModuleNotFoundError:
         return torch.backends.cuda.sdp_kernel(enable_flash=flag, enable_math=True, enable_mem_efficient=flag)
 
 
-_math_attention_state = threading.local()
+_naive_attention_state = threading.local()
 
 
-def set_math_attention(enabled: bool = True) -> None:
-    _math_attention_state.enabled = bool(enabled)
+def set_naive_attention(enabled: bool = True) -> None:
+    _naive_attention_state.enabled = bool(enabled)
 
 
-def get_math_attention() -> bool:
-    return bool(getattr(_math_attention_state, "enabled", False))
+def get_naive_attention() -> bool:
+    return bool(getattr(_naive_attention_state, "enabled", False))
 
 
 @contextmanager
-def use_math_attention(enabled: bool = True) -> Iterator[None]:
-    prev = get_math_attention()
-    set_math_attention(enabled)
+def use_naive_attention(enabled: bool = True) -> Iterator[None]:
+    prev = get_naive_attention()
+    set_naive_attention(enabled)
     try:
         yield
     finally:
-        set_math_attention(prev)
+        set_naive_attention(prev)
 
 
 class SEBlock(nn.Module):
@@ -95,7 +95,7 @@ class SEBlockNHWC(nn.Module):
         return x * z
 
 
-def _manual_sdp(
+def naive_sdp(
     q: torch.Tensor,
     k: torch.Tensor,
     v: torch.Tensor,
@@ -140,12 +140,12 @@ def sliced_sdp(q, k, v, num_heads, attn_mask=None, rope=None, dropout_p=0.0, is_
     if rope is not None:
         q, k = rope(q, k)
 
-    if get_math_attention():
+    if get_naive_attention():
         if num_heads != num_kv_heads:
             repeat_factor = num_heads // num_kv_heads
             k = k.repeat_interleave(repeat_factor, dim=1)
             v = v.repeat_interleave(repeat_factor, dim=1)
-        x = _manual_sdp(
+        x = naive_sdp(
             q,
             k,
             v,
