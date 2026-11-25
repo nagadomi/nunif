@@ -26,7 +26,7 @@ class DiTPMF(Model):
         self,
         dim: int = 384,
         time_dim: int = 128,
-        num_layers: int = 8,
+        num_layers: int = 12,
         aux_head_depth: int = 4,
     ) -> None:
         assert dim % 64 == 0
