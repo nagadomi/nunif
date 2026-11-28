@@ -63,9 +63,7 @@ class Trainer(ABC):
 
         if self.amp_is_enabled():
             self.env.enable_amp()
-        self.env.set_amp_dtype(
-            torch.bfloat16 if (self.args.amp_float == "bfloat16" or self.args.gpu[0] < 0) else torch.float16
-        )
+        self.env.set_amp_dtype(self.get_amp_dtype())
         self.log_fp = open(path.join(self.args.model_dir, f"loss_{self.runtime_id}.csv"), mode="w")
 
         if self.args.ema_model:
@@ -110,6 +108,12 @@ class Trainer(ABC):
 
     def amp_is_enabled(self):
         return not (self.args.disable_amp or self.device.type in {"cpu", "mps"})
+
+    def get_amp_dtype(self) -> torch.dtype:
+        return torch.bfloat16 if (self.args.amp_float == "bfloat16" or self.args.gpu[0] < 0) else torch.float16
+
+    def grad_scaler_is_enabled(self) -> bool:
+        return self.amp_is_enabled() and self.get_amp_dtype() == torch.float16
 
     def resume(self):
         latest_checkpoint_filename = self.create_checkpoint_filename()
@@ -319,9 +323,9 @@ class Trainer(ABC):
 
     def create_grad_scaler(self):
         if hasattr(torch.amp, "GradScaler"):
-            return torch.amp.GradScaler(self.device.type, enabled=self.amp_is_enabled())
+            return torch.amp.GradScaler(self.device.type, enabled=self.grad_scaler_is_enabled())
         else:
-            return torch.cuda.amp.GradScaler(enabled=self.amp_is_enabled())
+            return torch.cuda.amp.GradScaler(enabled=self.grad_scaler_is_enabled())
 
     def create_best_model_filename(self):
         return path.join(self.args.model_dir, f"{self.model.name}.pth")

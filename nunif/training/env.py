@@ -55,7 +55,7 @@ class BaseEnv(ABC):
         for loss in losses:
             if self.backward_divisor > 1:
                 loss = loss / self.backward_divisor
-            if self.amp:
+            if self.amp and grad_scaler.is_enabled():
                 grad_scaler.scale(loss).backward()
             else:
                 loss.backward()
@@ -68,7 +68,7 @@ class BaseEnv(ABC):
             else:
                 raise NotImplementedError("More than one grad_scaler found. You need to implement `optimizer_step`.")
 
-        if self.amp:
+        if self.amp and grad_scaler.is_enabled():
             for optimizer in optimizers:
                 if self.trainer.args.clip_grad_norm > 0:
                     grad_scaler.unscale_(optimizer)
