@@ -469,15 +469,20 @@ class Waifu2xEnv(LuminancePSNREnv):
                     with torch.inference_mode():
                         z = to_dtype(self.model(x), x.dtype)
                         z, y = fit_size(z, y)
-                        fake = z[0] if isinstance(z, (list, tuple)) else z
                     cond = self.gen_cond(
                         x,
                         y,
                         scale_factor=scale_factor,
                         request_x_condition=getattr(self.discriminator, "request_x_condition", False),
                     )
-                    z, y = self.diff_aug(z, torch.cat([y, cond], dim=1))
-                    y, cond = y.chunk(2, dim=1)
+                    if isinstance(z, (list, tuple)):
+                        if self.use_diff_aug:
+                            raise ValueError(f"--diff-aug does not support {self.model.name}")
+                        fake = z[0]
+                    else:
+                        z, y = self.diff_aug(z, torch.cat([y, cond], dim=1))
+                        y, cond = y.chunk(2, dim=1)
+                        fake = z
 
                 # discriminator step
                 self.discriminator.requires_grad_(True)
