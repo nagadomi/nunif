@@ -63,7 +63,7 @@ def cutmix(a, b=None, mask_min=0.2, mask_max=0.5, rotate_p=0.2, blur_p=0.1):
         b.paste(a, (a.width, a.height))
 
     # crop to the same size
-    width = min(a.width, b.height)
+    width = min(a.width, b.width)
     height = min(a.height, b.height)
     if a.width != width or a.height != height:
         a = _random_crop(a, width, height)
