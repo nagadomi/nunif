@@ -108,8 +108,8 @@ class LastLayer(nn.Module):
         return x
 
     def muon_config(self, pn: str):
-        # if pn.startswith("proj."):
-        #     return False
+        if pn.startswith("proj."):
+            return False
         return None
 
 
