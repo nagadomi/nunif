@@ -387,7 +387,7 @@ class Waifu2xEnv(LuminancePSNREnv):
     def get_current_iteration(self):
         batch_iteration = (self.trainer.epoch - 1) * self.trainer.args.num_samples
         batch_iteration = batch_iteration // (self.trainer.args.batch_size * self.trainer.args.backward_step)
-        iteration = batch_iteration + self.epoch_iteration // self.trainer.args.backward_step
+        iteration = batch_iteration + max(self.epoch_iteration - 1, 0) // self.trainer.args.backward_step
         return iteration
 
     def get_generator_warmup_weight(self, k=4):
@@ -549,7 +549,7 @@ class Waifu2xEnv(LuminancePSNREnv):
                     if self.adaptive_weight_ema is None:
                         self.adaptive_weight_ema = weight
                     else:
-                        alpha = 0.99
+                        alpha = 0.99 ** (1.0 / self.backward_divisor)
                         self.adaptive_weight_ema = self.adaptive_weight_ema * alpha + weight * (1 - alpha)
                     weight = self.adaptive_weight_ema
                 elif self.adaptive_weight_ema is not None:
@@ -573,10 +573,13 @@ class Waifu2xEnv(LuminancePSNREnv):
                 self.backward(g_loss, grad_scalers[0])
                 optimizers.append((g_opt, grad_scalers[0]))
 
+                recon_display = recon_loss.item()
+                if self.trainer.args.reconstruction_loss_scale != 0:
+                    recon_display = recon_display / self.trainer.args.reconstruction_loss_scale
                 logger.debug(
                     (
                         f"iteration: {self.get_current_iteration()}, "
-                        f"recon: {round(recon_loss.item(), 4)}, "
+                        f"recon: {round(recon_display, 4)}, "
                         f"gen: {round(generator_loss.item(), 4)}, "
                         f"disc: {round(d_loss.item(), 4)}, "
                         f"weight: {round(weight, 6)}"
