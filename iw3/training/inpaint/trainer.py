@@ -378,23 +378,19 @@ class InpaintTrainer(Trainer):
         if self.args.video:
             dataset_class = VideoInpaintDataset
             dataset_kwargs = dict(model_sequence_offset=self.model.sequence_offset)
-            batch_size = 1
-            num_samples = self.args.num_samples // VIDEO_SEQ
         else:
             dataset_class = InpaintDataset
             dataset_kwargs = {}
-            batch_size = self.args.batch_size
-            num_samples = self.args.num_samples
 
         if type == "train":
             dataset = dataset_class(
                 path.join(self.args.data_dir, "train"), model_offset, training=True, **dataset_kwargs
             )
-            self.sampler = dataset.create_sampler(num_samples)
+            self.sampler = dataset.create_sampler(self.args.num_samples)
             loader = torch.utils.data.DataLoader(
                 dataset,
                 sampler=self.sampler,
-                batch_size=batch_size,
+                batch_size=self.args.batch_size,
                 shuffle=False,
                 pin_memory=True,
                 num_workers=self.args.num_workers,
@@ -407,7 +403,7 @@ class InpaintTrainer(Trainer):
             )
             loader = torch.utils.data.DataLoader(
                 dataset,
-                batch_size=batch_size,
+                batch_size=self.args.batch_size,
                 shuffle=False,
                 pin_memory=True,
                 num_workers=self.args.num_workers,
@@ -486,6 +482,10 @@ def train(args):
             args.arch = "inpaint.light_video_inpaint_v1"
         else:
             args.arch = "inpaint.light_inpaint_v1"
+
+    if args.video:
+        args.batch_size = 1
+        args.num_samples = max(1, args.num_samples // VIDEO_SEQ)
 
     args.diff_aug = args.loss not in {"dct"}
 

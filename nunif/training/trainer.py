@@ -46,6 +46,7 @@ class Trainer(ABC):
         if self.args.checkpoint_file is not None:
             self.load_initial_parameters(self.args.checkpoint_file)
 
+        self.adjust_num_samples()
         self.train_loader = self.create_dataloader(type="train")
         self.eval_loader = self.create_dataloader(type="eval")
         self.best_model_filename = self.create_best_model_filename()
@@ -92,6 +93,20 @@ class Trainer(ABC):
 
     def setup_model(self):
         pass
+
+    def adjust_num_samples(self) -> None:
+        num_samples = getattr(self.args, "num_samples", None)
+        if not isinstance(num_samples, int) or num_samples <= 0:
+            return
+        unit = self.args.batch_size * self.args.backward_step
+        if unit <= 0 or num_samples % unit == 0:
+            return
+        new_num_samples = ((num_samples + unit - 1) // unit) * unit
+        print(
+            f"num_samples: {num_samples} -> {new_num_samples} "
+            f"(batch_size={self.args.batch_size}, backward_step={self.args.backward_step})"
+        )
+        self.args.num_samples = new_num_samples
 
     def amp_is_enabled(self):
         return not (self.args.disable_amp or self.device.type in {"cpu", "mps"})
