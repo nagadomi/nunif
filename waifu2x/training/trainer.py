@@ -180,7 +180,6 @@ def get_last_layer(model):
         "waifu2x.swin_unet_1x",
         "waifu2x.swin_unet_2x",
         "waifu2x.swin_unet_4x",
-        "waifu2x.swin_unet_8x",
     }:
         return model.unet.to_image.proj.weight
     elif model.name in {
@@ -746,8 +745,6 @@ class Waifu2xTrainer(Trainer):
             scale_factor = 2
         elif self.args.method in {"scale4x", "noise_scale4x"}:
             scale_factor = 4
-        elif self.args.method in {"scale8x", "noise_scale8x"}:
-            scale_factor = 8
         elif self.args.method in {"noise", "ae"}:
             scale_factor = 1
         else:
@@ -840,10 +837,6 @@ class Waifu2xTrainer(Trainer):
             return "scale4x"
         elif self.args.method == "noise_scale4x":
             return f"noise{self.args.noise_level}_scale4x"
-        elif self.args.method == "scale8x":
-            return "scale8x"
-        elif self.args.method == "noise_scale8x":
-            return f"noise{self.args.noise_level}_scale8x"
         elif self.args.method == "noise":
             return f"noise{self.args.noise_level}"
         elif self.args.method == "ae":
@@ -902,7 +895,7 @@ def train(args):
     if args.pre_antialias and args.arch != "waifu2x.swin_unet_4x":
         raise ValueError("--pre-antialias is only supported for waifu2x.swin_unet_4x")
 
-    if args.method in {"scale", "scale4x", "scale8x", "ae"}:
+    if args.method in {"scale", "scale4x", "ae"}:
         # disable
         args.noise_level = -1
 
@@ -915,8 +908,6 @@ def train(args):
             args.loss = "lbp"
         elif args.arch in {"waifu2x.swin_unet_4x"}:
             args.loss = "lbp5"
-        elif args.arch in {"waifu2x.swin_unet_8x"}:
-            args.loss = "y_charbonnier"
         elif args.arch.startswith("waifu2x.winc_unet"):
             args.loss = "dctirm"
         else:
@@ -944,7 +935,7 @@ def register(subparsers, default_parser):
     parser.add_argument(
         "--method",
         type=str,
-        choices=["noise", "scale", "noise_scale", "ae", "scale4x", "noise_scale4x", "scale8x", "noise_scale8x"],
+        choices=["noise", "scale", "noise_scale", "ae", "scale4x", "noise_scale4x"],
         required=True,
         help="waifu2x method",
     )

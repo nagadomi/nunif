@@ -1,7 +1,6 @@
 import random
 
 import torch
-from PIL.Image import Resampling
 from torch.utils.data.dataset import Dataset
 from torchvision import transforms as T
 from torchvision.transforms import (
@@ -72,21 +71,6 @@ def resize(im, size, filter_type, blur, enable_step=False, step_p=0.0, enable_no
         return _resize(im, size, filter_type, blur)
 
 
-def pil_resize(im, size, filter_type):
-    if filter_type == "box":
-        resample = Resampling.BOX
-    elif filter_type == "catrom":
-        resample = Resampling.BICUBIC
-    elif filter_type in {"sinc", "lanczos"}:
-        resample = Resampling.LANCZOS
-    elif filter_type == "triangle":
-        resample = Resampling.BILINEAR
-    else:
-        raise NotImplementedError()
-
-    return im.resize(size, resample=resample)
-
-
 class RandomDownscaleX:
     def __init__(
         self,
@@ -99,7 +83,7 @@ class RandomDownscaleX:
         interpolation=None,
         training=True,
     ):
-        assert scale_factor in {2, 4, 8}
+        assert scale_factor in {2, 4}
         self.interpolation = interpolation
         self.scale_factor = scale_factor
         self.blur_shift = blur_shift
@@ -149,10 +133,6 @@ class RandomDownscaleX:
                 no_antialias_p=self.resize_no_antialias_p,
             )
             x = pil_io.to_image(x)
-        elif self.scale_factor == 8:
-            # wand 8x downscale is very slow for some reason
-            # and, 8x is not used directly, so use pil instead
-            x = pil_resize(x, (h // self.scale_factor, w // self.scale_factor), interpolation)
 
         return x, y
 
@@ -271,7 +251,7 @@ class Waifu2xDataset(Waifu2xDatasetBase):
         additional_data_dir_p=0.01,
         training=True,
     ):
-        assert scale_factor in {1, 2, 4, 8}
+        assert scale_factor in {1, 2, 4}
         assert noise_level in {-1, 0, 1, 2, 3}
         assert style in {None, "art", "photo"}
         exclude_prefixes = []
