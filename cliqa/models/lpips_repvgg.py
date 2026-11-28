@@ -9,32 +9,16 @@ from nunif.utils.repvgg import RepVGG_B1
 
 
 class Dist2Logit(nn.Module):
-    def __init__(self, num_kernels=8):
+    def __init__(self, eps=1e-3):
         super().__init__()
-        self.num_kernels = num_kernels
-        self.gammas = nn.Parameter(
-            torch.cat((torch.linspace(-2.0, 2.0, num_kernels), torch.linspace(-2.0, 2.0, num_kernels)), dim=0).view(
-                1, num_kernels * 2, 1, 1
-            )
-        )
-        self.weights = nn.Parameter(torch.zeros(num_kernels * 2).view(1, num_kernels * 2, 1, 1))
-        self.bias = nn.Parameter(torch.zeros(1))
-
-    @staticmethod
-    def additive_model(x, gammas, weights):
-        gammas = F.softplus(gammas)
-        weights = F.softplus(weights)
-        bases = torch.tanh(x * gammas)
-        output = (bases * weights).sum(dim=1, keepdim=True)
-        return output
+        self.eps = eps
+        self.weight = nn.Parameter(torch.zeros(2))
 
     def forward(self, d0, d1):
         x1 = d0 - d1
-        x2 = torch.log(d0 + 1e-5) - torch.log(d1 + 1e-5)
-        g1, g2 = self.gammas.chunk(2, dim=1)
-        w1, w2 = self.weights.chunk(2, dim=1)
-        logits = self.additive_model(x1, g1, w1) + self.additive_model(x2, g2, w2) + self.bias
-        return logits
+        x2 = torch.log(d0 + self.eps) - torch.log(d1 + self.eps)
+        w = F.softplus(self.weight)
+        return x1 * w[0] + x2 * w[1]
 
     def weight_decay_config(self, pn):
         return False
@@ -85,7 +69,7 @@ class LPIPSRepVGG(Model):
             val = 0
             for i in range(self.L):
                 f0 = self.rms_norm[i](feats0[i].float())
-                f1 = self.rms_norm[i](feats1[i].float()).detach()
+                f1 = self.rms_norm[i](feats1[i].detach().float())
                 diff = (f0 - f1) ** 2
                 diff = F.dropout(diff, p=0.5, training=self.training)
                 dist = diff.mean(dim=[1, 2, 3], keepdim=True)
