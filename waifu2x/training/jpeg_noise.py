@@ -190,12 +190,13 @@ LAPLACIAN_KERNEL = torch.tensor(
 ).reshape(1, 1, 3, 3)
 
 
-def sharpen(x, strength=0.1):
+def sharpen(x, strength=0.1, clamp=True):
     grad = torch.nn.functional.conv2d(
         x.mean(dim=0, keepdim=True).unsqueeze(0), weight=LAPLACIAN_KERNEL, stride=1, padding=1
     ).squeeze(0)
     x = x + grad * strength
-    x = torch.clamp(x, 0.0, 1.0)
+    if clamp:
+        x = torch.clamp(x, 0.0, 1.0)
     return x
 
 
@@ -204,7 +205,7 @@ def sharpen_noise(original_x, noise_x, strength=0.1):
     original_x = TF.to_tensor(original_x)
     noise_x = TF.to_tensor(noise_x)
     noise = noise_x - original_x
-    noise = sharpen(noise, strength=strength)
+    noise = sharpen(noise, strength=strength, clamp=False)
     x = torch.clamp(original_x + noise, 0.0, 1.0)
     x = TF.to_pil_image(x)
     return x
