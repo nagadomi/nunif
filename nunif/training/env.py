@@ -127,7 +127,9 @@ class BaseEnv(ABC):
         else:
             raise NotImplementedError()
         # TODO: Remove item() when testing is possible.
-        grad_ratio = torch.clamp(base_grad_strength / second_grad_strength, min, max).item()
+        grad_ratio = torch.clamp(base_grad_strength / second_grad_strength, min, max)
+        valid = torch.isfinite(base_grad_strength) & torch.isfinite(second_grad_strength)
+        grad_ratio = torch.where(valid, grad_ratio, float("nan")).item()
         if False:
             print(
                 "base",
