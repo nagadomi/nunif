@@ -25,7 +25,7 @@ def mixup(a, b=None, alpha=0.5):
         b.paste(a, (a.width, a.height))
 
     # crop to the same size
-    width = min(a.width, b.height)
+    width = min(a.width, b.width)
     height = min(a.height, b.height)
     if a.width != width or a.height != height:
         a = _random_crop(a, width, height)
