@@ -249,7 +249,6 @@ class InpaintEnv(I2IEnv):
         if self.discriminator is None:
             super().train_backward_step(loss, optimizers, grad_scalers, update)
         else:
-            backward_step = self.trainer.args.backward_step
             recon_loss, generator_loss, d_loss = loss
             g_opt, d_opt = optimizers
             optimizers = []
@@ -263,6 +262,7 @@ class InpaintEnv(I2IEnv):
                 g_loss = recon_loss + generator_loss * weight * self.trainer.args.discriminator_weight * warmup_weight
             else:
                 g_loss = recon_loss
+            self.sum_loss += g_loss.item()
             self.sum_d_weight += weight
             self.backward(g_loss, grad_scalers[0])
             optimizers.append((g_opt, grad_scalers[0]))
@@ -270,9 +270,9 @@ class InpaintEnv(I2IEnv):
             logger.debug(
                 (
                     f"iteration: {self.get_current_iteration()}, "
-                    f"recon: {round(recon_loss.item() * backward_step, 4)}, "
-                    f"gen: {round(generator_loss.item() * backward_step, 4)}, "
-                    f"disc: {round(d_loss.item() * backward_step, 4)}, "
+                    f"recon: {round(recon_loss.item(), 4)}, "
+                    f"gen: {round(generator_loss.item(), 4)}, "
+                    f"disc: {round(d_loss.item(), 4)}, "
                     f"weight: {round(weight, 6)}"
                 )
                 + (f", warmup weight: {round(warmup_weight, 4)}" if warmup_weight < 1 else "")

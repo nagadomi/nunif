@@ -19,6 +19,7 @@ class BaseEnv(ABC):
         self.amp = False
         self.amp_dtype = torch.bfloat16
         self.trainer = None
+        self.backward_divisor = 1
 
     def enable_amp(self):
         self.amp = True
@@ -52,6 +53,8 @@ class BaseEnv(ABC):
                 raise NotImplementedError("More than one grad_scaler found. You need to implement `backward`.")
 
         for loss in losses:
+            if self.backward_divisor > 1:
+                loss = loss / self.backward_divisor
             if self.amp:
                 grad_scaler.scale(loss).backward()
             else:
@@ -189,29 +192,28 @@ class BaseEnv(ABC):
             optimizer.zero_grad()
         t = 1
         ema_t = 1
-        for data in tqdm(loader, ncols=80):
-            loss = self.train_step(data)
-            if backward_step > 1:
-                if isinstance(loss, (list, tuple)):
-                    loss = [ls / backward_step for ls in loss]
-                else:
-                    loss = loss / backward_step
-            self.train_loss_hook(data, loss)
-            if self.check_nan(loss):
-                if not self.trainer.args.ignore_nan:
-                    raise FloatingPointError("loss is NaN")
-                else:
-                    logger.warn("loss is NaN")
-                    nan_count += 1
-                    if nan_count > 100:
-                        raise FloatingPointError("loss is NaN over 100 times")
-            self.train_backward_step(loss, optimizers, grad_scalers, update=t % backward_step == 0)
-            if self.trainer.args.ema_model:
-                if t % backward_step == 0:
-                    ema_t += 1
-                    if ema_t % self.trainer.args.ema_step == 0:
-                        self.trainer.ema_model.update_parameters(self.model)
-            t += 1
+        self.backward_divisor = backward_step
+        try:
+            for data in tqdm(loader, ncols=80):
+                loss = self.train_step(data)
+                self.train_loss_hook(data, loss)
+                if self.check_nan(loss):
+                    if not self.trainer.args.ignore_nan:
+                        raise FloatingPointError("loss is NaN")
+                    else:
+                        logger.warn("loss is NaN")
+                        nan_count += 1
+                        if nan_count > 100:
+                            raise FloatingPointError("loss is NaN over 100 times")
+                self.train_backward_step(loss, optimizers, grad_scalers, update=t % backward_step == 0)
+                if self.trainer.args.ema_model:
+                    if t % backward_step == 0:
+                        ema_t += 1
+                        if ema_t % self.trainer.args.ema_step == 0:
+                            self.trainer.ema_model.update_parameters(self.model)
+                t += 1
+        finally:
+            self.backward_divisor = 1
         for scheduler in schedulers:
             scheduler.step()
 

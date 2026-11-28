@@ -527,7 +527,6 @@ class Waifu2xEnv(LuminancePSNREnv):
         if self.discriminator is None:
             super().train_backward_step(loss, optimizers, grad_scalers, update)
         else:
-            backward_step = self.trainer.args.backward_step
             recon_loss, generator_loss, d_loss = loss
             g_opt, d_opt = optimizers
             optimizers = []
@@ -577,9 +576,9 @@ class Waifu2xEnv(LuminancePSNREnv):
                 logger.debug(
                     (
                         f"iteration: {self.get_current_iteration()}, "
-                        f"recon: {round(recon_loss.item() * backward_step, 4)}, "
-                        f"gen: {round(generator_loss.item() * backward_step, 4)}, "
-                        f"disc: {round(d_loss.item() * backward_step, 4)}, "
+                        f"recon: {round(recon_loss.item(), 4)}, "
+                        f"gen: {round(generator_loss.item(), 4)}, "
+                        f"disc: {round(d_loss.item(), 4)}, "
                         f"weight: {round(weight, 6)}"
                     )
                     + (f", warmup weight: {round(warmup_weight, 4)}" if warmup_weight < 1 else "")
