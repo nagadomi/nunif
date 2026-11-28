@@ -8,3 +8,5 @@
 *.sh text eol=lf
 
 /playground export-ignore
+
+*.py diff=python
