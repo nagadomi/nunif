@@ -467,8 +467,12 @@ class Waifu2xEnv(LuminancePSNREnv):
                 else:
                     recon_loss = generator_loss = torch.zeros(1, dtype=x.dtype, device=x.device)
                     with torch.inference_mode():
-                        z = to_dtype(self.model(x), x.dtype)
-                        z, y = fit_size(z, y)
+                        if not self.trainer.args.privilege:
+                            z = to_dtype(self.model(x), x.dtype)
+                            z, y = fit_size(z, y)
+                        else:
+                            z = to_dtype(self.model(x, self.to_device(privilege)), x.dtype)
+                            z, y = fit_size(z, y)
                     cond = self.gen_cond(
                         x,
                         y,
