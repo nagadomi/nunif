@@ -58,8 +58,8 @@ def _resize(im, size, filter_type, blur):
 def resize(im, size, filter_type, blur, enable_step=False, step_p=0.0, enable_no_antialias=False, no_antialias_p=0.0):
     if enable_step and filter_type != INTERPOLATION_NEAREST and step_p > 0 and random.uniform(0, 1) < step_p:
         h, w = im.shape[1:]
-        scale = h / size[0]
-        step1_scale = random.uniform(1, scale)
+        scale = size[0] / h
+        step1_scale = random.uniform(scale, 1)
         step1_h, step1_w = int(step1_scale * h), int(step1_scale * w)
         im = _resize(im, (step1_h, step1_w), filter_type, 1)
         im = _resize(im, size, filter_type, blur)
