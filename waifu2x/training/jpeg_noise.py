@@ -162,11 +162,8 @@ def shift_jpeg_block(x, y, x_shift=None):
     x_w, x_h = x.size
     y_w, y_h = y.size
     if x_shift is None:
-        if random.uniform(0, 0.5) < 0.5:
-            x_h_shift = random.randint(0, 7)
-            x_w_shift = random.randint(0, 7)
-        else:
-            x_h_shift = x_w_shift = 0
+        x_h_shift = random.randint(0, 7)
+        x_w_shift = random.randint(0, 7)
     else:
         x_h_shift = x_w_shift = x_shift
 
