@@ -52,7 +52,7 @@ class _LPIPSConvNeXt(Model):
 
     def __init__(self, arch: str, feature_channels: dict[str, int]) -> None:
         super().__init__({})
-        selected_layers = ["l4", "l8", "l16", "l32"]
+        selected_layers = ["l4", "l8", "l16"]
         self.L = len(selected_layers)
         nodes = {}
         for layer_name, name in FEATURE_NODES.items():
@@ -135,7 +135,7 @@ class LPIPSConvNeXtBase(_LPIPSConvNeXt):
 class _LPIPSConvNeXtLoss(_LPIPSConvNeXt):
     ARCH: str
     FEATURE_CHANNELS: dict[str, int]
-    L32_URL: str
+    L16_URL: str
 
     def __init__(self, reduction: str = "mean") -> None:
         super().__init__(self.ARCH, self.FEATURE_CHANNELS)
@@ -150,7 +150,7 @@ class _LPIPSConvNeXtLoss(_LPIPSConvNeXt):
 
     @classmethod
     def from_pretrained(cls, reduction: str = "mean") -> Self:
-        url = cls.L32_URL
+        url = cls.L16_URL
 
         # loading the backbone checkpoint
         model = cls(reduction=reduction)
@@ -166,7 +166,7 @@ class _LPIPSConvNeXtLoss(_LPIPSConvNeXt):
         return model
 
     def forward(self, input: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        pad = get_pad_size(input, 32, random_shift=False)
+        pad = get_pad_size(input, 16, random_shift=False)
         input = reflection_pad2d_naive(input, pad, detach=True)
         target = reflection_pad2d_naive(target, pad, detach=True)
         loss = super().forward(input, target).view(-1)
@@ -181,14 +181,14 @@ class LPIPSConvNeXtTinyLoss(_LPIPSConvNeXtLoss):
     ARCH = "tiny"
     FEATURE_CHANNELS = TINY_FEATURE_CHANNELS
     # TODO: upload after testing
-    L32_URL = "models/lpips_convnext_tiny_epoch/lpips_convnext_tiny_l32.pth"
+    L16_URL = "models/lpips3_convnext_tiny/lpips_convnext_tiny_l16.pth"
 
 
 class LPIPSConvNeXtBaseLoss(_LPIPSConvNeXtLoss):
     ARCH = "base"
     FEATURE_CHANNELS = BASE_FEATURE_CHANNELS
     # TODO: upload after testing
-    L32_URL = "models/lpips_convnext_base_epoch/lpips_convnext_base_l32.pth"
+    L16_URL = "models/lpips_convnext_base_epoch/lpips_convnext_base_l16.pth"
 
 
 def _test() -> None:
