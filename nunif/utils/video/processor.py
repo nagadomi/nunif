@@ -157,6 +157,13 @@ def apply_color_settings(output_stream: av.video.stream.VideoStream, output_refo
     ctx.color_range = output_reformatter.dst_color_range
 
 
+def set_vaapi_output_format(output_stream: av.video.stream.VideoStream, dst_pix_fmt: str) -> None:
+    # PyAV builds the VAAPI frames context with sw_format nv12 unless told otherwise,
+    # which silently converts 10-bit frames to 8-bit and encodes HEVC Main instead of Main 10.
+    output_stream.pix_fmt = "vaapi"
+    output_stream.codec_context.sw_format = "p010le" if dst_pix_fmt in {"yuv420p10le", "p010le"} else "nv12"
+
+
 def process_video(
     input_path,
     output_path,
@@ -322,7 +329,7 @@ def _process_video(
 
     video_output_stream.thread_type = "AUTO"
     if is_vaapi_codec(config.video_codec):
-        video_output_stream.pix_fmt = "vaapi"
+        set_vaapi_output_format(video_output_stream, output_reformatter.dst_pix_fmt)
     elif output_reformatter.cuda_context is not None:
         video_output_stream.pix_fmt = "cuda"
     else:
@@ -535,7 +542,7 @@ def generate_video(
 
     video_output_stream.thread_type = "AUTO"
     if is_vaapi_codec(config.video_codec):
-        video_output_stream.pix_fmt = "vaapi"
+        set_vaapi_output_format(video_output_stream, output_reformatter.dst_pix_fmt)
     elif output_reformatter.cuda_context is not None:
         video_output_stream.pix_fmt = "cuda"
     else:
