@@ -61,11 +61,14 @@ class OffloadResourceManager:
     NOTE: Since `torch.empty(..., pin_memory=True)` itself is very slow, use this instead.
     """
 
-    def __init__(self, size: torch.Size, device: torch.device, dtype: torch.dtype, preallocate=0):
+    def __init__(
+        self, size: torch.Size, device: torch.device, dtype: torch.dtype, preallocate=0, keep_on_device: bool = False
+    ):
         self.lock = threading.RLock()
         self.size = size
         self.dtype = dtype
         self.device = device
+        self.keep_on_device = keep_on_device
         self.offload_device = torch.device("cpu")
         self.pin_memory = device.type in {"cuda", "xpu"}
         self.free_buffers = []
@@ -137,6 +140,7 @@ class OffloadedFrame:
         self.packer = self._get_packer(dtype)
         self.loadded_frame: torch.Tensor | None = None
         self.disposed: bool = False
+        self.on_device: bool = manager.keep_on_device and self.offload_event is not None
 
         if self.stream is not None:
             self.stream.wait_stream(get_current_stream(x.device))
@@ -145,8 +149,12 @@ class OffloadedFrame:
         with self.stream_context(), torch.no_grad():
             assert manager.size == x.shape
             assert manager.dtype == dtype
-            self.buffer = manager.alloc_buffer()
             offload_x = self.packer.pack(x)
+            if self.on_device:
+                self.buffer = offload_x
+                self.offload_event.record()
+                return
+            self.buffer = manager.alloc_buffer()
             if self.offload_event is not None:
                 self.buffer.copy_(offload_x, non_blocking=True)
                 self.offload_event.record()
@@ -154,7 +162,7 @@ class OffloadedFrame:
                 self.buffer.copy_(offload_x)
 
     def prefetch(self, device: torch.device | str) -> None:
-        if self.loadded_frame is not None:
+        if self.loadded_frame is not None or self.on_device:
             return
 
         device = torch.device(device)
@@ -169,6 +177,16 @@ class OffloadedFrame:
 
     def load(self, device: torch.device | str) -> torch.Tensor:
         assert not self.disposed
+
+        if self.on_device:
+            # Wait on the GPU, not on the host. A copy to another GPU also runs on this stream.
+            stream = get_current_stream(self.buffer.device)
+            stream.wait_event(self.offload_event)
+            self.buffer.record_stream(stream)
+            with torch.no_grad():
+                x = self.packer.unpack(self.buffer, torch.device(device))
+            self.dispose()
+            return x
 
         self.prefetch(device)
         if self.load_event is not None:
@@ -186,7 +204,8 @@ class OffloadedFrame:
 
     def dispose(self):
         assert not self.disposed
-        self.manager.free_buffer(self.buffer)
+        if not self.on_device:
+            self.manager.free_buffer(self.buffer)
         self.manager.free_event(self.load_event)
         self.manager.free_event(self.offload_event)
         self.buffer = None
