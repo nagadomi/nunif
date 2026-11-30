@@ -1,10 +1,10 @@
 import os
-from typing import Any
+from typing import Any, Self
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torchvision.models.convnext import ConvNeXt_Tiny_Weights, convnext_tiny
+from torchvision.models.convnext import ConvNeXt_Base_Weights, ConvNeXt_Tiny_Weights, convnext_base, convnext_tiny
 from torchvision.models.feature_extraction import create_feature_extractor
 
 from nunif.models import Model, register_model
@@ -16,8 +16,13 @@ from nunif.modules.reflection_pad2d import reflection_pad2d_naive
 from .lpips_vgg import Dist2Logit
 
 
-def convnext_tiny_create_feature_extractor(return_nodes: dict[str, str]) -> nn.Module:
-    convnext = convnext_tiny(weights=ConvNeXt_Tiny_Weights.IMAGENET1K_V1).eval()
+def convnext_create_feature_extractor(arch: str, return_nodes: dict[str, str]) -> nn.Module:
+    if arch == "tiny":
+        convnext = convnext_tiny(weights=ConvNeXt_Tiny_Weights.IMAGENET1K_V1).eval()
+    elif arch == "base":
+        convnext = convnext_base(weights=ConvNeXt_Base_Weights.IMAGENET1K_V1).eval()
+    else:
+        raise ValueError(f"Unsupported ConvNeXt arch: {arch}")
     return create_feature_extractor(convnext, return_nodes=return_nodes)
 
 
@@ -27,21 +32,25 @@ FEATURE_NODES: dict[str, str] = {
     "features.5": "l16",
     "features.7": "l32",
 }
-FEATURE_CHANNELS: dict[str, int] = {
+TINY_FEATURE_CHANNELS: dict[str, int] = {
     "l4": 96,
     "l8": 192,
     "l16": 384,
     "l32": 768,
 }
+BASE_FEATURE_CHANNELS: dict[str, int] = {
+    "l4": 128,
+    "l8": 256,
+    "l16": 512,
+    "l32": 1024,
+}
 
 
-@register_model
-class LPIPSConvNeXtTiny(Model):
-    name = "cliqa.lpips_convnext_tiny"
+class _LPIPSConvNeXt(Model):
     mean: torch.Tensor
     std: torch.Tensor
 
-    def __init__(self) -> None:
+    def __init__(self, arch: str, feature_channels: dict[str, int]) -> None:
         super().__init__({})
         selected_layers = ["l4", "l8", "l16", "l32"]
         self.L = len(selected_layers)
@@ -50,17 +59,17 @@ class LPIPSConvNeXtTiny(Model):
             if name in selected_layers:
                 nodes[layer_name] = name
 
-        self.feature_extractor = convnext_tiny_create_feature_extractor(nodes)
+        self.feature_extractor = convnext_create_feature_extractor(arch, nodes)
         self.feature_extractor.eval().requires_grad_(False)
         self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1), persistent=False)
         self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1), persistent=False)
 
-        self.rms_norm = nn.ModuleList([RMSNorm2d(FEATURE_CHANNELS[selected_layers[i]]) for i in range(self.L)])
+        self.rms_norm = nn.ModuleList([RMSNorm2d(feature_channels[selected_layers[i]]) for i in range(self.L)])
 
         # This module is called by the trainer
         self.dist2logit = Dist2Logit()
 
-    def train(self, mode: bool = True) -> "LPIPSConvNeXtTiny":
+    def train(self, mode: bool = True) -> Self:
         super().train(mode)
         self.feature_extractor.train(False)
         self.feature_extractor.requires_grad_(False)
@@ -107,20 +116,40 @@ class LPIPSConvNeXtTiny(Model):
         return result
 
 
-class LPIPSConvNeXtTinyLoss(LPIPSConvNeXtTiny):
+@register_model
+class LPIPSConvNeXtTiny(_LPIPSConvNeXt):
+    name = "cliqa.lpips_convnext_tiny"
+
+    def __init__(self) -> None:
+        super().__init__("tiny", TINY_FEATURE_CHANNELS)
+
+
+@register_model
+class LPIPSConvNeXtBase(_LPIPSConvNeXt):
+    name = "cliqa.lpips_convnext_base"
+
+    def __init__(self) -> None:
+        super().__init__("base", BASE_FEATURE_CHANNELS)
+
+
+class _LPIPSConvNeXtLoss(_LPIPSConvNeXt):
+    ARCH: str
+    FEATURE_CHANNELS: dict[str, int]
+    L32_URL: str
+
     def __init__(self, reduction: str = "mean") -> None:
-        super().__init__()
+        super().__init__(self.ARCH, self.FEATURE_CHANNELS)
         assert reduction in {"mean", "sum", "none"}
         self.reduction = reduction
         self.eval()
 
-    def train(self, mode: bool = True) -> "LPIPSConvNeXtTinyLoss":
+    def train(self, mode: bool = True) -> Self:
         super().train(False)
         self.requires_grad_(False)
         return self
 
     @classmethod
-    def from_pretrained(cls, reduction: str = "mean") -> "LPIPSConvNeXtTinyLoss":
+    def from_pretrained(cls, reduction: str = "mean") -> Self:
         url = cls.L32_URL
 
         # loading the backbone checkpoint
@@ -147,8 +176,19 @@ class LPIPSConvNeXtTinyLoss(LPIPSConvNeXtTiny):
             return loss.sum()
         return loss
 
+
+class LPIPSConvNeXtTinyLoss(_LPIPSConvNeXtLoss):
+    ARCH = "tiny"
+    FEATURE_CHANNELS = TINY_FEATURE_CHANNELS
     # TODO: upload after testing
     L32_URL = "models/lpips_convnext_tiny_epoch/lpips_convnext_tiny_l32.pth"
+
+
+class LPIPSConvNeXtBaseLoss(_LPIPSConvNeXtLoss):
+    ARCH = "base"
+    FEATURE_CHANNELS = BASE_FEATURE_CHANNELS
+    # TODO: upload after testing
+    L32_URL = "models/lpips_convnext_base_epoch/lpips_convnext_base_l32.pth"
 
 
 def _test() -> None:
