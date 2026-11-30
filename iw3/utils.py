@@ -1113,9 +1113,9 @@ def bind_single_frame_callback(depth_model, side_model, segment_pts, args):
             else:
                 if offload_resource_manager is None:
                     offload_resource_manager = VU.OffloadResourceManager(
-                        size=x.shape, dtype=offload_dtype, device=x.device, keep_on_device=args.vram_frame_buffer
+                        size=x.shape, dtype=offload_dtype, device=x.device, keep_on_device=args.disable_frame_offload
                     )
-                # cpu buffer (gpu buffer with --vram-frame-buffer)
+                # cpu buffer (gpu buffer with --disable-frame-offload)
                 offloaded_frame = VU.OffloadedFrame(
                     x,
                     dtype=offload_dtype,
@@ -1325,7 +1325,7 @@ def bind_batch_frame_callback(depth_model, side_model, segment_pts, args):
             offload_dtype = torch.float16 if use_16bit else torch.uint8
             if offload_resource_manager is None:
                 offload_resource_manager = VU.OffloadResourceManager(
-                    size=x[0].shape, dtype=offload_dtype, device=x.device, keep_on_device=args.vram_frame_buffer
+                    size=x[0].shape, dtype=offload_dtype, device=x.device, keep_on_device=args.disable_frame_offload
                 )
             for i in range(len(pts)):
                 offloaded_frame = VU.OffloadedFrame(
@@ -2826,7 +2826,7 @@ def create_parser(required_true=True):
     parser.add_argument("--disable-amp", action="store_true", help="disable AMP for some special reason")
     parser.add_argument("--cuda-stream", action="store_true", help="use multi cuda stream for each thread/device")
     parser.add_argument(
-        "--vram-frame-buffer",
+        "--disable-frame-offload",
         action="store_true",
         help="keep buffered frames (--ema-normalize, video depth models) in VRAM. faster, but uses more VRAM",
     )
