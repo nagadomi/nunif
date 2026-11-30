@@ -10,6 +10,8 @@ from torchvision.models.feature_extraction import create_feature_extractor
 from nunif.models import Model, register_model
 from nunif.modules.compile_wrapper import conditional_compile
 from nunif.modules.norm import RMSNorm2d
+from nunif.modules.pad import get_pad_size
+from nunif.modules.reflection_pad2d import reflection_pad2d_naive
 
 from .lpips_vgg import Dist2Logit
 
@@ -106,8 +108,10 @@ class LPIPSConvNeXtTiny(Model):
 
 
 class LPIPSConvNeXtTinyLoss(LPIPSConvNeXtTiny):
-    def __init__(self) -> None:
+    def __init__(self, reduction: str = "mean") -> None:
         super().__init__()
+        assert reduction in {"mean", "sum", "none"}
+        self.reduction = reduction
         self.eval()
 
     def train(self, mode: bool = True) -> "LPIPSConvNeXtTinyLoss":
@@ -116,11 +120,11 @@ class LPIPSConvNeXtTinyLoss(LPIPSConvNeXtTiny):
         return self
 
     @classmethod
-    def from_pretrained(cls) -> "LPIPSConvNeXtTinyLoss":
+    def from_pretrained(cls, reduction: str = "mean") -> "LPIPSConvNeXtTinyLoss":
         url = cls.L32_URL
 
         # loading the backbone checkpoint
-        model = cls()
+        model = cls(reduction=reduction)
 
         # loading the trainable weights
         if os.path.exists(url):
@@ -131,6 +135,17 @@ class LPIPSConvNeXtTinyLoss(LPIPSConvNeXtTiny):
         model.eval()
 
         return model
+
+    def forward(self, input: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        pad = get_pad_size(input, 32, random_shift=False)
+        input = reflection_pad2d_naive(input, pad, detach=True)
+        target = reflection_pad2d_naive(target, pad, detach=True)
+        loss = super().forward(input, target).view(-1)
+        if self.reduction == "mean":
+            return loss.mean()
+        elif self.reduction == "sum":
+            return loss.sum()
+        return loss
 
     # TODO: upload after testing
     L32_URL = "models/lpips_convnext_tiny_epoch/lpips_convnext_tiny_l32.pth"

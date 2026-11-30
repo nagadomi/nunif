@@ -1,3 +1,6 @@
+import os
+from typing import Any
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -5,30 +8,34 @@ import torch.nn.functional as F
 from nunif.models import Model, register_model
 from nunif.modules.compile_wrapper import conditional_compile
 from nunif.modules.norm import RMSNorm2d
+from nunif.modules.pad import get_pad_size
+from nunif.modules.reflection_pad2d import reflection_pad2d_naive
 from nunif.utils.repvgg import RepVGG_B1
 
 
 class Dist2Logit(nn.Module):
-    def __init__(self, eps=1e-3):
+    def __init__(self, eps: float = 1e-3) -> None:
         super().__init__()
         self.eps = eps
         self.weight = nn.Parameter(torch.zeros(2))
 
-    def forward(self, d0, d1):
+    def forward(self, d0: torch.Tensor, d1: torch.Tensor) -> torch.Tensor:
         x1 = d0 - d1
         x2 = torch.log(d0 + self.eps) - torch.log(d1 + self.eps)
         w = F.softplus(self.weight)
         return x1 * w[0] + x2 * w[1]
 
-    def weight_decay_config(self, pn):
+    def weight_decay_config(self, pn: str) -> bool:
         return False
 
 
 @register_model
 class LPIPSRepVGG(Model):
     name = "cliqa.lpips_repvgg"
+    mean: torch.Tensor
+    std: torch.Tensor
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__({})
         selected_layers = ["l4", "l8"]  # "l4", "l8", "l16_h", "l16"
         self.L = len(selected_layers)
@@ -48,25 +55,25 @@ class LPIPSRepVGG(Model):
         # This module is called by the trainer
         self.dist2logit = Dist2Logit()
 
-    def train(self, mode=True):
+    def train(self, mode: bool = True) -> "LPIPSRepVGG":
         super().train(mode)
         self.feature_extractor.train(False)
         self.feature_extractor.requires_grad_(False)
         return self
 
-    def preprocess(self, x):
+    def preprocess(self, x: torch.Tensor) -> torch.Tensor:
         if x.ndim == 4:
             return (x - self.mean) / self.std
         else:
             return (x - self.mean.view(3, 1, 1)) / self.std.view(3, 1, 1)
 
     @conditional_compile(["NUNIF_TRAIN"])
-    def forward(self, input, target):
+    def forward(self, input: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         feats0 = list(self.feature_extractor(self.preprocess(input)).values())
         feats1 = list(self.feature_extractor(self.preprocess(target)).values())
 
         with torch.autocast(device_type=input.device.type, enabled=False):
-            val = 0
+            val: torch.Tensor | int = 0
             for i in range(self.L):
                 f0 = self.rms_norm[i](feats0[i].float())
                 f1 = self.rms_norm[i](feats1[i].detach().float())
@@ -75,39 +82,44 @@ class LPIPSRepVGG(Model):
                 dist = diff.mean(dim=[1, 2, 3], keepdim=True)
                 val = val + dist
 
+            assert isinstance(val, torch.Tensor)
             return val
 
-    def trainable_state_dict(self):
+    def trainable_state_dict(self) -> dict[str, Any]:
         return self.rms_norm.state_dict()
 
-    def load_trainable_state_dict(self, state_dict):
+    def load_trainable_state_dict(self, state_dict: dict[str, Any]) -> None:
         self.rms_norm.load_state_dict(state_dict)
 
-    def sparsity(self):
+    def sparsity(self) -> list[float]:
         # NOTE: actual weight = 1 + weight; weight == -1 is zero.
-        return [
-            (torch.isclose(norm.weight, -torch.ones_like(norm.weight)).count_nonzero() / norm.weight.numel()).item()
-            for norm in self.rms_norm
-        ]
+        result: list[float] = []
+        for norm in self.rms_norm:
+            assert isinstance(norm, RMSNorm2d)
+            result.append(
+                (torch.isclose(norm.weight, -torch.ones_like(norm.weight)).count_nonzero() / norm.weight.numel()).item()
+            )
+        return result
 
 
 class LPIPSRepVGGLoss(LPIPSRepVGG):
-    def __init__(self):
+    def __init__(self, reduction: str = "mean") -> None:
         super().__init__()
+        assert reduction in {"mean", "sum", "none"}
+        self.reduction = reduction
         self.eval()
 
-    def train(self, mode=True):
+    def train(self, mode: bool = True) -> "LPIPSRepVGGLoss":
         super().train(False)
         self.requires_grad_(False)
+        return self
 
     @classmethod
-    def from_pretrained(cls):
-        import os
-
+    def from_pretrained(cls, reduction: str = "mean") -> "LPIPSRepVGGLoss":
         url = cls.L8_URL
 
         # loading the backbone checkpoint
-        model = cls()
+        model = cls(reduction=reduction)
 
         # loading the trainable weights
         if os.path.exists(url):
@@ -119,11 +131,22 @@ class LPIPSRepVGGLoss(LPIPSRepVGG):
 
         return model
 
+    def forward(self, input: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        pad = get_pad_size(input, 16, random_shift=False)
+        input = reflection_pad2d_naive(input, pad, detach=True)
+        target = reflection_pad2d_naive(target, pad, detach=True)
+        loss = super().forward(input, target).view(-1)
+        if self.reduction == "mean":
+            return loss.mean()
+        elif self.reduction == "sum":
+            return loss.sum()
+        return loss
+
     # TODO: upload after testing
     L8_URL = "models/lpips_repvgg_epoch/lpips_repvgg_l8.pth"
 
 
-def _test():
+def _test() -> None:
     model = LPIPSRepVGG().cuda()
     input = torch.rand((4, 3, 64, 64)).cuda()
     target = torch.rand((4, 3, 64, 64)).cuda()
@@ -139,7 +162,7 @@ def _test():
     print(z.shape)
 
 
-def _extract_state_dict():
+def _extract_state_dict() -> None:
     import argparse
 
     from nunif.models import load_model
@@ -149,7 +172,7 @@ def _extract_state_dict():
     parser.add_argument("--output", "-o", type=str, required=True, help="output checkpoint")
     args = parser.parse_args()
 
-    state_dict = None
+    state_dict: dict[str, Any] | None = None
     for checkpoint in args.input:
         model, _ = load_model(checkpoint)
         model = model.cpu()
@@ -159,6 +182,7 @@ def _extract_state_dict():
         else:
             for k, v in model.trainable_state_dict().items():
                 state_dict[k] += v
+    assert state_dict is not None
     for k, v in state_dict.items():
         state_dict[k] /= len(args.input)
 
