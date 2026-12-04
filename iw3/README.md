@@ -328,6 +328,8 @@ There are two parameters for this.
 `Lookahead Buffer Size` specifies the number of future frames, starting from the current frame, over which the depth range is calculated.
 Buffer Size = 30 means looking ahead 1 seconds at 30 FPS. Buffer Size = 150 means looking ahead 5 seconds. Buffer Size = 1 is the same as in the previous version.
 
+`Frame Offload` (enabled by default; disabled via `--disable-frame-offload`) offloads buffered frames (from `Flicker Reduction` or video depth models) to CPU memory to save VRAM. Disabling it is slightly faster, but uses more VRAM.
+
 ## Scene Boundary Detection
 
 Scene/Shot boundary detection is performed first, using [TransNetV2](https://github.com/soCzech/TransNetV2).

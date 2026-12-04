@@ -62,6 +62,8 @@
 "Stereo Format": "フォーマット"
 "Anaglyph Method": "アナグリフ方式"
 "Flicker Reduction": "ちらつき軽減"
+"Frame Offload": "フレームオフロード"
+"Offload buffered frames to CPU memory to save VRAM. Disabling is slightly faster, but uses more VRAM.": "バッファされたフレームをCPUメモリに退避してVRAMを節約する。無効にすると少し速くなるが、VRAM使用量が増える。"
 "Scene Boundary Detection": "シーン境界検出"
 "Use scene boundary cache": "シーン境界キャッシュを使用"
 "Reset model and Flicker Reduction states at scene boundaries": "シーン境界でモデルとちらつき軽減の状態をリセットする"

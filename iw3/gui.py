@@ -380,6 +380,12 @@ class MainFrame(wx.Frame):
         self.cbo_ema_buffer.SetSelection(2)
         self.cbo_ema_buffer.SetToolTip(T("Lookahead Buffer Size"))
 
+        self.chk_frame_offload = wx.CheckBox(self.grp_stereo, label=T("Frame Offload"), name="chk_frame_offload")
+        self.chk_frame_offload.SetValue(True)
+        self.chk_frame_offload.SetToolTip(
+            T("Offload buffered frames to CPU memory to save VRAM. Disabling is slightly faster, but uses more VRAM.")
+        )
+
         self.chk_scene_detect = wx.CheckBox(
             self.grp_stereo, label=T("Scene Boundary Detection"), name="chk_scene_detect"
         )
@@ -492,6 +498,7 @@ class MainFrame(wx.Frame):
         layout.Add(self.chk_ema_normalize, (i := i + 1, 0), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.cbo_ema_decay, (i, 1), flag=wx.EXPAND)
         layout.Add(self.cbo_ema_buffer, (i, 2), flag=wx.EXPAND)
+        layout.Add(self.chk_frame_offload, (i := i + 1, 1), (1, 2), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.chk_scene_detect, (i := i + 1, 0), (0, 1), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.chk_scene_detect_cache, (i, 1), (1, 2), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.chk_preserve_screen_border, (i := i + 1, 0), (0, 3), flag=wx.ALIGN_CENTER_VERTICAL)
@@ -1385,6 +1392,7 @@ class MainFrame(wx.Frame):
             disable_amp=not self.chk_fp16.GetValue(),
             low_vram=self.chk_low_vram.GetValue(),
             cuda_stream=self.chk_cuda_stream.GetValue(),
+            disable_frame_offload=not self.chk_frame_offload.GetValue(),
             compile=self.chk_compile.IsEnabled() and self.chk_compile.IsChecked(),
             resume=resume,
             recursive=recursive,

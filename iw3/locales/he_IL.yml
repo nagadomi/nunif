@@ -63,6 +63,8 @@
 "Stereo Format": "פורמט סטריאו"
 "Anaglyph Method": "שיטת אנאגליף (אדום-כחול)"
 "Flicker Reduction": "הפחתת הבהוב"
+"Frame Offload": "פריקת פריימים (Offload)"
+"Offload buffered frames to CPU memory to save VRAM. Disabling is slightly faster, but uses more VRAM.": "העבר פריימים שנאגרו לזיכרון ה-CPU כדי לחסוך ב-VRAM. ביטול האפשרות מהיר מעט יותר, אך צורך יותר VRAM."
 "Scene Boundary Detection": "זיהוי גבולות סצנה"
 "Use scene boundary cache": "השתמש במטמון גבולות סצנה"
 "Reset model and Flicker Reduction states at scene boundaries": "איפוס המודל ומצב הפחתת ההבהוב בגבולות סצנה"
