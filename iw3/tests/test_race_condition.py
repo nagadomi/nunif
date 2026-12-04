@@ -55,7 +55,13 @@ def race_condition_setup(tmp_path_factory: pytest.TempPathFactory) -> RaceCondit
     )
 
 
-def run_and_compare(work_dir: str, test_name: str, input_video: str, extra_args: list[str]) -> bool:
+def run_and_compare(
+    work_dir: str,
+    test_name: str,
+    input_video: str,
+    extra_args: list[str],
+    test_extra_args: list[str] | None = None,
+) -> bool:
     ref_output = os.path.join(work_dir, f"{test_name}_ref.mkv")
     test_output = os.path.join(work_dir, f"{test_name}_test.mkv")
 
@@ -63,7 +69,20 @@ def run_and_compare(work_dir: str, test_name: str, input_video: str, extra_args:
     run(["python", "-m", "iw3.cli", "-i", input_video, "-o", ref_output, *COMMON_REF_ARGS, *extra_args])
 
     # Run test target (batch, multi-worker, cuda-stream)
-    run(["python", "-m", "iw3.cli", "-i", input_video, "-o", test_output, *COMMON_TEST_ARGS, *extra_args])
+    run(
+        [
+            "python",
+            "-m",
+            "iw3.cli",
+            "-i",
+            input_video,
+            "-o",
+            test_output,
+            *COMMON_TEST_ARGS,
+            *extra_args,
+            *(test_extra_args or []),
+        ]
+    )
 
     # Compare with PSNR
     result = compare_videos(ref_output, test_output)
@@ -116,6 +135,17 @@ def test_any_s_sd_libx265(race_condition_setup: RaceConditionSetup) -> None:
         "any_s_sd_libx265",
         race_condition_setup.sd,
         ["--depth-model", "Any_S", "--video-codec", "libx265"],
+    )
+
+
+@pytest.mark.slow
+def test_any_s_sd_libx265_disable_frame_offload(race_condition_setup: RaceConditionSetup) -> None:
+    assert run_and_compare(
+        race_condition_setup.work_dir,
+        "any_s_sd_libx265_disable_frame_offload",
+        race_condition_setup.sd,
+        ["--depth-model", "Any_S", "--video-codec", "libx265"],
+        test_extra_args=["--disable-frame-offload"],
     )
 
 
