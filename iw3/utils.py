@@ -216,7 +216,7 @@ def make_video_codec_option(args, input_path=None):
                 options["x264-params"] = "frame-packing=3"
         elif args.video_codec in {"hevc_nvenc", "h264_nvenc"}:
             options["rc"] = "constqp"
-            options["qp"] = str(args.crf)
+            options["qp"] = str(args.crf if args.qp is None else args.qp)
             if args.profile_level:
                 # NVENC accepts the level name (e.g. "5.1"). The numeric value differs for each codec.
                 options["level"] = args.profile_level
@@ -2684,6 +2684,12 @@ def create_parser(required_true=True):
     parser.add_argument("--profile-level", type=str, help="h264 profile level")
     parser.add_argument(
         "--crf", type=int, default=20, help="constant quality value for video. smaller value is higher quality"
+    )
+    parser.add_argument(
+        "--qp",
+        type=int,
+        choices=[Range(0, 51)],
+        help="QP option for h264_nvenc and hevc_nvenc. if not specified, --crf is used",
     )
     parser.add_argument("--video-bitrate", type=str, default="8M", help="bitrate option for libopenh264")
     parser.add_argument(
