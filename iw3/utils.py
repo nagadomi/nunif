@@ -217,6 +217,9 @@ def make_video_codec_option(args, input_path=None):
         elif args.video_codec in {"hevc_nvenc", "h264_nvenc"}:
             options["rc"] = "constqp"
             options["qp"] = str(args.crf)
+            if args.profile_level:
+                # NVENC accepts the level name (e.g. "5.1"). The numeric value differs for each codec.
+                options["level"] = args.profile_level
             if torch.cuda.is_available() and args.gpu[0] >= 0:
                 options["gpu"] = str(args.gpu[0])
     elif args.video_codec in {"h264_qsv", "hevc_qsv"}:
