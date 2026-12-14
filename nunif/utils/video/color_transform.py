@@ -944,7 +944,7 @@ def setup_color_transform(
     cuda_context = cuda_stream = None
     if (
         is_nvidia_gpu(device)
-        and config.video_codec in {"h264_nvenc", "hevc_nvenc"}
+        and config.video_codec in {"h264_nvenc", "hevc_nvenc", "av1_nvenc"}
         and config.pix_fmt in {"nv12", "p010le"}
     ):
         device_id = 0
@@ -1012,7 +1012,7 @@ def configure_video_codec(config: Any) -> None:
             config.pix_fmt = "gbrp"
 
     # Hardware acceleration specific mappings (NVENC, QSV)
-    if codec in {"h264_nvenc", "hevc_nvenc"}:
+    if codec in {"h264_nvenc", "hevc_nvenc", "av1_nvenc"}:
         if pix_fmt == "yuv420p":
             config.pix_fmt = "nv12"
         elif pix_fmt == "yuv420p10le":

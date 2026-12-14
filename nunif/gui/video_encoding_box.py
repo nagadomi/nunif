@@ -6,6 +6,33 @@ from .common import EditableComboBox
 
 LEVEL_LIBX264 = ["3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.2"]
 LEVEL_LIBX265 = ["3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2", "8.5"]
+# From the av1_nvenc options in https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/libavcodec/nvenc_av1.c
+LEVEL_AV1 = [
+    "2.0",
+    "2.1",
+    "2.2",
+    "2.3",
+    "3.0",
+    "3.1",
+    "3.2",
+    "3.3",
+    "4.0",
+    "4.1",
+    "4.2",
+    "4.3",
+    "5.0",
+    "5.1",
+    "5.2",
+    "5.3",
+    "6.0",
+    "6.1",
+    "6.2",
+    "6.3",
+    "7.0",
+    "7.1",
+    "7.2",
+    "7.3",
+]
 LEVEL_ALL = ["auto"] + sorted(list(set(LEVEL_LIBX264) | set(LEVEL_LIBX265)), key=lambda v: float(v))
 
 TUNE_LIBX264 = ["film", "animation", "grain", "stillimage", "psnr"]
@@ -42,6 +69,7 @@ CODEC_ALL = [
     "ffv1",
     "h264_nvenc",
     "hevc_nvenc",
+    "av1_nvenc",
     "h264_qsv",
     "hevc_qsv",
     "h264_amf",
@@ -59,6 +87,8 @@ CODEC_PIX_FMT = {
     "libvpx-vp9": ["yuv420p", "yuva420p"],
     "h264_nvenc": ["yuv420p", "yuv444p", "yuv420p10le", "rgb24", "gbrp16le"],
     "hevc_nvenc": ["yuv420p", "yuv444p", "yuv420p10le", "rgb24", "gbrp16le"],
+    # NVENC only supports the AV1 Main profile (4:2:0): https://developer.nvidia.com/video-encode-decode-support-matrix
+    "av1_nvenc": ["yuv420p", "yuv420p10le"],
     "h264_qsv": ["yuv420p"],
     "hevc_qsv": ["yuv420p", "yuv420p10le"],
     "h264_amf": ["yuv420p", "rgb24"],
@@ -71,6 +101,10 @@ CODEC_PIX_FMT = {
     "utvideo": ["yuv420p", "yuv444p", "rgb24"],
     "ffv1": ["yuv420p", "yuv444p", "yuv420p10le", "rgb24", "gbrp16le", "yuva420p"],
 }
+
+# AV1 uses 0-255 instead of 0-51 for QP. Same default as OBS Studio (20 * 4).
+# https://github.com/obsproject/obs-studio/blob/master/plugins/obs-nvenc/nvenc-properties.c
+AV1_NVENC_DEFAULT_QP = 80
 
 
 def get_pix_fmt(codec):
@@ -92,6 +126,7 @@ class VideoEncodingBox:
         name_prefix="",
         translate_function=empty_translate_function,
         has_nvenc=False,
+        has_av1_nvenc=False,
         has_qsv=False,
         has_amf=False,
         has_vaapi=False,
@@ -100,6 +135,7 @@ class VideoEncodingBox:
         T = translate_function
         prefix = name_prefix + "_" if name_prefix else ""
         self.has_nvenc = has_nvenc
+        self.has_av1_nvenc = has_av1_nvenc
         self.has_qsv = has_qsv
         self.has_amf = has_amf
         self.has_vaapi = has_vaapi
@@ -145,6 +181,12 @@ class VideoEncodingBox:
         )
         self.cbo_crf.SetSelection(4)
 
+        self.lbl_qp = wx.StaticText(self.grp_video, label=T("QP"))
+        self.cbo_qp = EditableComboBox(
+            self.grp_video, choices=[str(n) for n in range(40, 109, 4)], name=f"{prefix}cbo_qp"
+        )
+        self.cbo_qp.SetStringSelection(str(AV1_NVENC_DEFAULT_QP))
+
         self.lbl_bitrate = wx.StaticText(self.grp_video, label=T("Bitrate"))
         self.cbo_bitrate = EditableComboBox(
             self.grp_video, choices=["160M", "50M", "16M", "12M", "8M", "4M"], name=f"{prefix}cbo_bitrate"
@@ -187,17 +229,19 @@ class VideoEncodingBox:
         layout.Add(self.cbo_colorspace, (4, 1), flag=wx.EXPAND)
         layout.Add(self.lbl_crf, (5, 0), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.cbo_crf, (5, 1), flag=wx.EXPAND)
-        layout.Add(self.lbl_bitrate, (6, 0), flag=wx.ALIGN_CENTER_VERTICAL)
-        layout.Add(self.cbo_bitrate, (6, 1), flag=wx.EXPAND)
-        layout.Add(self.lbl_profile_level, (7, 0), flag=wx.ALIGN_CENTER_VERTICAL)
-        layout.Add(self.cbo_profile_level, (7, 1), flag=wx.EXPAND)
+        layout.Add(self.lbl_qp, (6, 0), flag=wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_qp, (6, 1), flag=wx.EXPAND)
+        layout.Add(self.lbl_bitrate, (7, 0), flag=wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_bitrate, (7, 1), flag=wx.EXPAND)
+        layout.Add(self.lbl_profile_level, (8, 0), flag=wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_profile_level, (8, 1), flag=wx.EXPAND)
 
-        layout.Add(self.lbl_preset, (8, 0), flag=wx.ALIGN_CENTER_VERTICAL)
-        layout.Add(self.cbo_preset, (8, 1), flag=wx.EXPAND)
-        layout.Add(self.lbl_tune, (9, 0), flag=wx.ALIGN_CENTER_VERTICAL)
-        layout.Add(self.cbo_tune, (9, 1), flag=wx.EXPAND)
-        layout.Add(self.chk_tune_fastdecode, (10, 1), flag=wx.EXPAND)
-        layout.Add(self.chk_tune_zerolatency, (11, 1), flag=wx.EXPAND)
+        layout.Add(self.lbl_preset, (9, 0), flag=wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_preset, (9, 1), flag=wx.EXPAND)
+        layout.Add(self.lbl_tune, (10, 0), flag=wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_tune, (10, 1), flag=wx.EXPAND)
+        layout.Add(self.chk_tune_fastdecode, (11, 1), flag=wx.EXPAND)
+        layout.Add(self.chk_tune_zerolatency, (12, 1), flag=wx.EXPAND)
 
         self.box_sizer = wx.StaticBoxSizer(self.grp_video, wx.VERTICAL)
         self.box_sizer.Add(layout, 1, wx.ALL | wx.EXPAND, 4)
@@ -213,6 +257,7 @@ class VideoEncodingBox:
         return [
             self.cbo_fps,
             self.cbo_crf,
+            self.cbo_qp,
             self.cbo_profile_level,
             self.cbo_video_codec,
         ]
@@ -244,6 +289,12 @@ class VideoEncodingBox:
     @property
     def crf(self):
         return int(self.cbo_crf.GetValue())
+
+    @property
+    def qp(self) -> int | None:
+        if self.video_codec != "av1_nvenc":
+            return None
+        return int(self.cbo_qp.GetValue())
 
     @property
     def bitrate(self):
@@ -304,6 +355,8 @@ class VideoEncodingBox:
             choices = codecs_available(["libx264", "libopenh264", "libx265", "libvpx-vp9"])
             if self.has_nvenc:
                 choices += codecs_available(["h264_nvenc", "hevc_nvenc"])
+            if self.has_av1_nvenc:
+                choices += codecs_available(["av1_nvenc"])
             if self.has_qsv:
                 choices += codecs_available(["h264_qsv", "hevc_qsv"])
             if self.has_amf:
@@ -315,6 +368,8 @@ class VideoEncodingBox:
             choices = codecs_available(["libx264", "libopenh264", "libx265"])
             if self.has_nvenc:
                 choices += codecs_available(["h264_nvenc", "hevc_nvenc"])
+            if self.has_av1_nvenc:
+                choices += codecs_available(["av1_nvenc"])
             if self.has_qsv:
                 choices += codecs_available(["h264_qsv", "hevc_qsv"])
             if self.has_amf:
@@ -371,6 +426,15 @@ class VideoEncodingBox:
             self.lbl_crf.Show()
             self.cbo_crf.Show()
 
+        # qp
+        # other nvenc codecs use qp too, but currently they pass qp with the crf value
+        use_qp = codec == "av1_nvenc"
+        self.lbl_qp.Show(use_qp)
+        self.cbo_qp.Show(use_qp)
+        if use_qp:
+            self.lbl_crf.Hide()
+            self.cbo_crf.Hide()
+
         # pix_fmt
         user_pix_fmt = self.cbo_pix_fmt.GetValue()
         choices = get_pix_fmt(codec)
@@ -386,6 +450,8 @@ class VideoEncodingBox:
             choices = ["auto"] + LEVEL_LIBX264
         elif codec in {"libx265", "hevc_nvenc", "hevc_amf", "av1_amf", "hevc_vaapi", "av1_vaapi"}:
             choices = ["auto"] + LEVEL_LIBX265
+        elif codec == "av1_nvenc":
+            choices = ["auto"] + LEVEL_AV1
         elif codec in {"h264_qsv", "hevc_qsv", "libvpx-vp9", "ffv1", "utvideo"}:
             choices = ["auto"]
         else:
@@ -408,7 +474,7 @@ class VideoEncodingBox:
                 default_preset = PRESET_DEFAULT
                 if codec in {"libx265", "libx264", "libopenh264"}:
                     choices = PRESET_LIBX264
-                elif codec in {"h264_nvenc", "hevc_nvenc"}:
+                elif codec in {"h264_nvenc", "hevc_nvenc", "av1_nvenc"}:
                     choices = PRESET_NVENC
                 elif codec in {"h264_qsv", "hevc_qsv"}:
                     choices = PRESET_QSV
@@ -475,7 +541,7 @@ class VideoEncodingBox:
                 self.chk_tune_fastdecode.SetValue("fastdecode" in tune)
                 self.chk_tune_zerolatency.Enable()
                 self.chk_tune_zerolatency.SetValue("zerolatency" in tune)
-            elif codec in {"h264_nvenc", "hevc_nvenc"}:
+            elif codec in {"h264_nvenc", "hevc_nvenc", "av1_nvenc"}:
                 tune = self.cbo_tune.GetValue()
                 choices = [""] + TUNE_NVENC
                 self.cbo_tune.SetItems(choices)

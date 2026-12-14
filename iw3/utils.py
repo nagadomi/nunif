@@ -68,6 +68,8 @@ ROW_FLOW_V2_AUTO_STEP_DIVERGENCE = 2.0
 ROW_FLOW_V3_AUTO_STEP_DIVERGENCE = 4.0
 IMAGE_IO_QUEUE_MAX = 100
 
+AV1_HW_CODECS = ("av1_nvenc", "av1_amf", "av1_vaapi")
+
 
 def print_exception(filename):
     e_type, e, tb = sys.exc_info()
@@ -187,8 +189,27 @@ def make_output_filename(input_filename, args, video=False):
     return basename + metadata + auto_detect_suffix + (args.video_extension if video else get_image_ext(args.format))
 
 
+def get_available_av1_hw_codecs() -> list[str]:
+    return [codec for codec in AV1_HW_CODECS if VU.has_video_codec(codec)]
+
+
+def validate_av1_hw_codec(args: argparse.Namespace) -> None:
+    if args.video_codec not in AV1_HW_CODECS:
+        return
+
+    gpu_id = args.gpu[0] if torch.cuda.is_available() and args.gpu[0] >= 0 else None
+    if not VU.has_video_codec(args.video_codec, gpu_id=gpu_id):
+        available = ", ".join(get_available_av1_hw_codecs()) or "none"
+        raise ValueError(
+            f"{args.video_codec} is not supported by the selected GPU, its driver, or this PyAV build.\n"
+            f"available AV1 hardware encoders: {available}"
+        )
+    if args.video_codec == "av1_nvenc" and args.pix_fmt not in {"yuv420p", "yuv420p10le"}:
+        raise ValueError(f"{args.video_codec} only supports --pix-fmt yuv420p or yuv420p10le")
+
+
 def make_video_codec_option(args, input_path=None):
-    if args.video_codec in {"libx264", "libx265", "hevc_nvenc", "h264_nvenc"}:
+    if args.video_codec in {"libx264", "libx265", "hevc_nvenc", "h264_nvenc", "av1_nvenc"}:
         options = {"preset": args.preset, "crf": str(args.crf)}
 
         if args.tune:
@@ -214,7 +235,7 @@ def make_video_codec_option(args, input_path=None):
             #    options["x264-params"] = "frame-packing=4"
             if args.half_sbs:
                 options["x264-params"] = "frame-packing=3"
-        elif args.video_codec in {"hevc_nvenc", "h264_nvenc"}:
+        elif args.video_codec in {"hevc_nvenc", "h264_nvenc", "av1_nvenc"}:
             options["rc"] = "constqp"
             options["qp"] = str(args.crf if args.qp is None else args.qp)
             if args.profile_level:
@@ -2688,8 +2709,8 @@ def create_parser(required_true=True):
     parser.add_argument(
         "--qp",
         type=int,
-        choices=[Range(0, 51)],
-        help="QP option for h264_nvenc and hevc_nvenc. if not specified, --crf is used",
+        choices=[Range(0, 255)],
+        help="QP option for h264_nvenc, hevc_nvenc (0-51) and av1_nvenc (0-255). if not specified, --crf is used",
     )
     parser.add_argument("--video-bitrate", type=str, default="8M", help="bitrate option for libopenh264")
     parser.add_argument(
@@ -3158,6 +3179,9 @@ def iw3_main(args):
                 f"libx265 does not support --tune {args.tune[0]}\n"
                 "available options: grain,animation,psnr,zerolatency,fastdecode"
             )
+
+    if not args.export and not is_image(args.input):
+        validate_av1_hw_codec(args)
 
     assert args.state["depth_model"] is not None
     depth_model = args.state["depth_model"]

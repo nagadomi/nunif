@@ -382,6 +382,8 @@ DepthAnythingの出力は精度が高いですが、ステレオ生成におい�
 
 `h264_nvenc`, `hevc_nvenc`(H.265)は、NVIDIAのハードウェアエンコーダーです。
 
+`av1_nvenc`は、NVIDIA(RTX 40シリーズ以降)のAV1ハードウェアエンコーダーです。品質は`QP`(`--qp`、0-255)で指定します。
+
 `h264_amf`, `hevc_amf`(H.265)は、AMDのハードウェアエンコーダーです。AMF対応のAMD GPUと最新のAMD Adrenalinドライバーが必要です。バンドルされたFFmpegがAMF対応でビルドされている場合のみ選択肢に表示されます。
 
 `h264_vaapi`, `hevc_vaapi`, `av1_vaapi`はVA-APIハードウェアエンコーダーです(Linux標準、WindowsではIntel GPUで利用可能)。利用するには、`--enable-vaapi`付きでビルドされたFFmpegに対してPyAVをビルドする必要があります(PyPIの公式wheelにはVA-APIは含まれていません)。レンダーノードのデフォルトは`/dev/dri/renderD128`で、`--vaapi-device <path>`で変更できます。

@@ -32,6 +32,7 @@ from nunif.utils.video import (
     has_qsv,
     has_amf,
     has_vaapi,
+    has_video_codec,
     pyav_init_cuda_primary_context,
 )
 from nunif.utils.filename import sanitize_filename
@@ -523,6 +524,7 @@ class MainFrame(wx.Frame):
             self.pnl_options,
             translate_function=T,
             has_nvenc=has_nvenc(),
+            has_av1_nvenc=has_video_codec("av1_nvenc"),
             has_qsv=has_qsv(),
             has_amf=has_amf(),
             has_vaapi=has_vaapi(),
@@ -1180,6 +1182,9 @@ class MainFrame(wx.Frame):
         if not validate_number(self.grp_video.crf, 0, 51, is_int=True):
             self.show_validation_error_message(T("CRF"), 0, 51)
             return None
+        if not validate_number(self.grp_video.qp, 0, 255, is_int=True, allow_empty=True):
+            self.show_validation_error_message(T("QP"), 0, 255)
+            return None
         if not validate_number(self.cbo_ema_decay.GetValue(), 0.1, 0.999):
             self.show_validation_error_message(T("Flicker Reduction"), 0.1, 0.999)
             return None
@@ -1366,6 +1371,7 @@ class MainFrame(wx.Frame):
             video_format=self.grp_video.video_format,
             video_codec=self.grp_video.video_codec,
             crf=self.grp_video.crf,
+            qp=self.grp_video.qp,
             video_bitrate=self.grp_video.bitrate,
             profile_level=self.grp_video.profile_level,
             preset=self.grp_video.preset,
