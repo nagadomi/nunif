@@ -1,4 +1,4 @@
-wxpython >= 4.0.0
+wxpython >= 4.0.0, < 4.4.0
 pywin32; sys_platform == 'win32'
 windows_capture == 1.4.2; sys_platform == 'win32'
 python-xlib >= 0.31; sys_platform == 'linux'

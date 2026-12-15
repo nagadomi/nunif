@@ -52,13 +52,13 @@ pip3 install -r requirements.txt
 ```
 
 ### GUI (optional)
-If you want to use GUI, install wxpython >= 4.0.0
+If you want to use GUI, install wxpython >= 4.0.0, < 4.4.0
 ```
 sudo apt-get install python3-wxgtk4.0
 ```
 or install wheel package from https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ .
 ```
-pip install -f https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-22.04/ wxpython
+pip install -f https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-22.04/ "wxpython>=4.0.0,<4.4.0"
 ```
 or build from source. See [Prerequisites](https://github.com/wxWidgets/Phoenix#prerequisites) first.
 ```
