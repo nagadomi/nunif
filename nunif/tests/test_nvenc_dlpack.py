@@ -97,9 +97,15 @@ def test_to_yuv_planes_contiguous_aligned(out_format: str, itemsize: int, width:
         ("hevc_nvenc", "nv12", 642, 362),
         ("hevc_nvenc", "p010le", 642, 362),
         ("hevc_nvenc", "nv12", 1920, 1080),
+        ("av1_nvenc", "nv12", 642, 362),
+        ("av1_nvenc", "p010le", 642, 362),
+        ("av1_nvenc", "nv12", 1920, 1080),
     ],
 )
 def test_nvenc_dlpack_direct_roundtrip(codec: str, pix_fmt: str, width: int, height: int) -> None:
+    # Not all cards with NVENC support AV1
+    if not has_video_codec(codec, gpu_id=0):
+        pytest.skip(f"{codec} not supported on cuda:0")
     device = torch.device("cuda:0")
     buf = io.BytesIO()
     buf.name = "test.mp4"
@@ -149,6 +155,8 @@ def test_nvenc_dlpack_direct_roundtrip(codec: str, pix_fmt: str, width: int, hei
         ("h264_nvenc", "yuv420p", None),
         ("hevc_nvenc", "yuv420p", (642, 362)),
         ("hevc_nvenc", "yuv420p10le", (642, 362)),
+        ("av1_nvenc", "yuv420p", None),
+        ("av1_nvenc", "yuv420p10le", (642, 362)),
     ],
 )
 def test_generate_video_nvenc(

@@ -148,6 +148,7 @@ If `Limit to source resolution`(`--limit-resolution`) is enabled and the source 
 - `utvideo` is for lossless video. You may need [Ut Video Codec Suite](https://github.com/umezawatakeshi/utvideo/releases) for playback.
 - `ffv1` is for lossless video.
 - `h264_nvenc` and `hevc_nvenc` are hardware encoders for H.264 and H.265 on NVIDIA GPUs.
+- `av1_nvenc` is a hardware encoder for AV1 on NVIDIA GPUs (RTX 40 series or newer). Set the quality with `QP`(`--qp`, 0-255).
 - `h264_qsv` and `hevc_qsv` are hardware encoders for H.264 and H.265 on Intel GPUs (including iGPUs).
 
 ## HWAccel (Decoder)
