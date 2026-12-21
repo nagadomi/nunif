@@ -9,6 +9,7 @@ from av.video.reformatter import Colorspace, ColorTrc
 import nunif.utils.video.video_preprocessor as video_preprocessor
 from nunif.utils.video.color_transform import ColorRange, TensorFrame
 from nunif.utils.video.video_filter.av_filter_graph import AVFilterGraph, _escape_ffmpeg_filter_option
+from nunif.utils.video.video_filter.fps import FPSFilter
 from nunif.utils.video.video_filter.tensor_filter_graph import TensorFilterGraph
 
 _IDENTITY_CUBE_2X2X2 = "\n".join(
@@ -120,3 +121,45 @@ def test_update_hdr2sdr_video_filter_works_with_both_graphs(
     out_t = tensor_graph.update(t_frame)
     assert out_t is not None
     assert out_t.planes.shape == (1, 3, 16, 16)
+
+
+def test_fps_filter_distinct_pts_mkv_24fps() -> None:
+    tb = Fraction(1, 1000)
+    fps_filter = FPSFilter(Fraction(24, 1), tb, Fraction(24, 1))
+    pts: list[int] = []
+
+    for i in range(120):
+        frame = av.VideoFrame(16, 16, "yuv420p")
+        frame.pts = int(round((i + 0.5) * 1000 / 24))
+        frame.duration = 42
+        frame.time_base = tb
+        for out in fps_filter.update(frame):
+            assert out.pts is not None
+            pts.append(out.pts)
+    for out in fps_filter.flush():
+        assert out.pts is not None
+        pts.append(out.pts)
+
+    assert len(pts) == 120
+    assert len(set(pts)) == 120
+    assert pts == list(range(pts[0], pts[0] + 120))
+
+
+def test_fps_filter_distinct_pts_upsample() -> None:
+    tb = Fraction(1, 15)
+    fps_filter = FPSFilter(Fraction(30, 1), tb, Fraction(15, 1))
+    pts: list[int] = []
+
+    for i in range(10):
+        frame = av.VideoFrame(16, 16, "yuv420p")
+        frame.pts = i
+        frame.duration = 1
+        frame.time_base = tb
+        for out in fps_filter.update(frame):
+            assert out.pts is not None
+            pts.append(out.pts)
+    for out in fps_filter.flush():
+        assert out.pts is not None
+        pts.append(out.pts)
+
+    assert pts == list(range(20))

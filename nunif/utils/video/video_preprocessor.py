@@ -1,4 +1,5 @@
 import sys
+from collections.abc import Iterator
 from fractions import Fraction
 from typing import Any, Dict, List
 
@@ -170,13 +171,7 @@ class VideoPreprocessor:
 
             self.reformatter = _reformatter
 
-    def update(self, frame: av.VideoFrame) -> List[av.VideoFrame | TensorFrame]:
-        if self.fps_filter is not None:
-            frames = self.fps_filter.update(frame)
-        else:
-            frames = [frame]
-
-        out_frames: List[av.VideoFrame | TensorFrame] = []
+    def _process_frames(self, frames: Iterator[av.VideoFrame]) -> Iterator[av.VideoFrame | TensorFrame]:
         for frame in frames:
             if self.use_tensor_frame:
                 # Tensor path: InputTransform (reformat) -> TensorFilterGraph
@@ -186,9 +181,9 @@ class VideoPreprocessor:
                     assert isinstance(self.video_filter, TensorFilterGraph)
                     res_t = self.video_filter.update(t_frame)
                     if res_t is not None:
-                        out_frames.append(res_t)
+                        yield res_t
                 else:
-                    out_frames.append(t_frame)
+                    yield t_frame
             else:
                 # AV path: AVFilterGraph -> Reformatter
                 assert self.reformatter is not None
@@ -196,50 +191,29 @@ class VideoPreprocessor:
                     assert isinstance(self.video_filter, AVFilterGraph)
                     res_v = self.video_filter.update(frame)
                     if res_v is not None:
-                        out_frames.append(self.reformatter(res_v))
+                        yield self.reformatter(res_v)
                 else:
-                    out_frames.append(self.reformatter(frame))
+                    yield self.reformatter(frame)
 
-        return out_frames
-
-    def flush(self) -> List[av.VideoFrame | TensorFrame]:
-        if self.fps_filter is not None:
-            frames = self.fps_filter.flush()
-        else:
-            frames = []
-
-        out_frames: List[av.VideoFrame | TensorFrame] = []
-        for frame in frames:
-            if self.use_tensor_frame:
-                # Tensor path
-                assert self.input_transform is not None
-                t_frame = self.input_transform(frame)
-                if self.video_filter is not None:
-                    assert isinstance(self.video_filter, TensorFilterGraph)
-                    res_t = self.video_filter.update(t_frame)
-                    if res_t is not None:
-                        out_frames.append(res_t)
-                else:
-                    out_frames.append(t_frame)
-            else:
-                # AV path
-                assert self.reformatter is not None
-                if self.video_filter is not None:
-                    assert isinstance(self.video_filter, AVFilterGraph)
-                    res_v = self.video_filter.update(frame)
-                    if res_v is not None:
-                        out_frames.append(self.reformatter(res_v))
-                else:
-                    out_frames.append(self.reformatter(frame))
+    def _iter_flush(self, frames: Iterator[av.VideoFrame]) -> Iterator[av.VideoFrame | TensorFrame]:
+        yield from self._process_frames(frames)
 
         if self.video_filter is not None:
             # Final output from filters
             final_frames: List[Any] = self.video_filter.flush()
             for f_final in final_frames:
                 if self.use_tensor_frame:
-                    out_frames.append(f_final)
+                    yield f_final
                 else:
                     assert self.reformatter is not None
-                    out_frames.append(self.reformatter(f_final))
+                    yield self.reformatter(f_final)
 
-        return out_frames
+    def update(self, frame: av.VideoFrame) -> Iterator[av.VideoFrame | TensorFrame]:
+        frames: Iterator[av.VideoFrame] = (
+            self.fps_filter.update(frame) if self.fps_filter is not None else iter((frame,))
+        )
+        return self._process_frames(frames)
+
+    def flush(self) -> Iterator[av.VideoFrame | TensorFrame]:
+        frames: Iterator[av.VideoFrame] = self.fps_filter.flush() if self.fps_filter is not None else iter(())
+        return self._iter_flush(frames)
