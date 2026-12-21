@@ -1,5 +1,5 @@
+from collections.abc import Iterator
 from fractions import Fraction
-from typing import List
 
 import av
 
@@ -7,7 +7,8 @@ import av
 class FPSFilter:
     """
     FPS filter Python implementation with behavior equivalent to the ffmpeg fps filter.
-    Note that this overwrites the frame.pts and frame.time_base of the input frame.
+    Note that this overwrites the frame.pts and frame.time_base of the input frame
+    in place as each frame is yielded.
     """
 
     target_fps: Fraction
@@ -35,7 +36,11 @@ class FPSFilter:
         src_frame.time_base = self.output_time_base
         return src_frame
 
-    def update(self, frame: av.VideoFrame) -> List[av.VideoFrame]:
+    def _iter_out_frames(self, src_frame: av.VideoFrame, start_pts: int, nb_frames: int) -> Iterator[av.VideoFrame]:
+        for pts in range(start_pts, start_pts + nb_frames):
+            yield self._create_out_frame(src_frame, pts)
+
+    def update(self, frame: av.VideoFrame) -> Iterator[av.VideoFrame]:
         # Assume frame.pts is never None here
         assert frame.pts is not None
         time_seconds = frame.pts * self.input_time_base
@@ -44,31 +49,33 @@ class FPSFilter:
         if self.frames_out is None:
             self.frames_out = expected_total_out
 
-        out_frames: List[av.VideoFrame] = []
-        if self.last_frame is not None:
-            nb_frames = expected_total_out - self.frames_out
-            for _ in range(nb_frames):
-                out_frames.append(self._create_out_frame(self.last_frame, self.frames_out))
-                self.frames_out += 1
-
+        last_frame = self.last_frame
         self.last_frame = frame
-        return out_frames
 
-    def flush(self) -> List[av.VideoFrame]:
+        if last_frame is not None:
+            nb_frames = expected_total_out - self.frames_out
+            if nb_frames > 0:
+                start_pts = self.frames_out
+                self.frames_out += nb_frames
+                return self._iter_out_frames(last_frame, start_pts, nb_frames)
+        return iter(())
+
+    def flush(self) -> Iterator[av.VideoFrame]:
         if self.last_frame is None:
-            return []
+            return iter(())
 
-        assert self.last_frame.pts is not None
-        duration = self.last_frame.duration if self.last_frame.duration else self.default_duration
-        time_seconds = (self.last_frame.pts + duration) * self.input_time_base
+        last_frame = self.last_frame
+        self.last_frame = None  # Free the reference to the last frame
+
+        assert last_frame.pts is not None
+        duration = last_frame.duration if last_frame.duration else self.default_duration
+        time_seconds = (last_frame.pts + duration) * self.input_time_base
         expected_total_out = int(time_seconds * self.target_fps + Fraction(1, 2))
 
-        out_frames: List[av.VideoFrame] = []
         if self.frames_out is not None:
             nb_frames = expected_total_out - self.frames_out
-            for _ in range(nb_frames):
-                out_frames.append(self._create_out_frame(self.last_frame, self.frames_out))
-                self.frames_out += 1
-
-        self.last_frame = None  # Free the reference to the last frame
-        return out_frames
+            if nb_frames > 0:
+                start_pts = self.frames_out
+                self.frames_out += nb_frames
+                return self._iter_out_frames(last_frame, start_pts, nb_frames)
+        return iter(())
