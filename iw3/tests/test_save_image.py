@@ -180,3 +180,38 @@ def test_save_image_workflow_png_compress_levels(tmp_path: Path, monkeypatch: py
     keyframe_files = list((keyframe_out_dir / "sample_LRF_Full_SBS").glob("*.png"))
     assert len(keyframe_files) == 1
     assert recorded[str(keyframe_files[0])]["compress_level"] == 6
+
+
+def test_save_image_quality(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _spy_pil_save(monkeypatch)
+    im = Image.new("RGB", (32, 32), color=(120, 140, 160))
+
+    cases = [
+        ("jpeg_default.jpg", "jpeg", None, {"quality": 95}),
+        ("jpeg_80.jpg", "jpeg", 80, {"quality": 80}),
+        ("webp_default.webp", "webp", None, {"lossless": True}),
+        ("webp_100.webp", "webp", 100, {"lossless": True}),
+        ("webp_80.webp", "webp", 80, {"quality": 80, "lossless": False}),
+    ]
+    try:
+        import pillow_jxl  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        cases += [
+            ("jxl_default.jxl", "jxl", None, {"lossless": True}),
+            ("jxl_100.jxl", "jxl", 100, {"lossless": True}),
+            ("jxl_80.jxl", "jxl", 80, {"quality": 80, "lossless": False}),
+        ]
+
+    for filename, format, quality, _ in cases:
+        save_image(im, str(tmp_path / filename), format=format, quality=quality)
+
+    recorded = {fp: params for fp, params in calls}
+    for filename, _, _, expected in cases:
+        params = recorded[str(tmp_path / filename)]
+        for key, value in expected.items():
+            assert params[key] == value, (filename, key, params)
+
+    with pytest.raises(ValueError):
+        save_image(im, str(tmp_path / "bad.jpg"), format="jpeg", quality=101)

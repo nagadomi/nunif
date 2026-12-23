@@ -181,11 +181,32 @@ class MainFrame(wx.Frame):
         self.chk_exif_transpose.SetValue(True)
         self.chk_exif_transpose.SetToolTip(T("Transpose images according to EXIF Orientaion Tag"))
 
+        self.sep_image_format = wx.StaticLine(self.pnl_file_option, size=self.FromDIP((2, 16)), style=wx.LI_VERTICAL)
+        self.lbl_image_format = wx.StaticText(self.pnl_file_option, label=" " + T("Image Format"))
+        self.cbo_image_format = wx.ComboBox(
+            self.pnl_file_option, choices=["png", "jpeg", "webp", "jxl"], name="cbo_image_format"
+        )
+        self.cbo_image_format.SetEditable(False)
+        self.cbo_image_format.SetSelection(0)
+        self.cbo_image_format.SetToolTip(T("Output Image Format"))
+
+        self.lbl_image_quality = wx.StaticText(self.pnl_file_option, label=" " + T("Quality"))
+        self.spn_image_quality = wx.SpinCtrl(
+            self.pnl_file_option, value="100", min=1, max=100, size=self.FromDIP((64, -1)), name="spn_image_quality"
+        )
+        self.spn_image_quality.SetToolTip(T("Output Image Quality for jpeg/webp/jxl (100 means lossless for webp/jxl)"))
+        self.spn_image_quality.Disable()
+
         layout = wx.BoxSizer(wx.HORIZONTAL)
         layout.AddSpacer(4)
         layout.Add(self.chk_resume, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.chk_recursive, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.chk_exif_transpose, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.sep_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.lbl_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.cbo_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.lbl_image_quality, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.spn_image_quality, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         self.pnl_file_option.SetSizer(layout)
 
         # options panel
@@ -395,6 +416,7 @@ class MainFrame(wx.Frame):
         self.pnl_file.bind_output_path_changed(self.on_text_changed_txt_output)
 
         self.cbo_model.Bind(wx.EVT_TEXT, self.on_selected_index_changed_cbo_model)
+        self.cbo_image_format.Bind(wx.EVT_TEXT, self.on_selected_index_changed_cbo_image_format)
         self.opt_upscaling.Bind(wx.EVT_RADIOBOX, self.on_selected_index_changed_opt_upscaling)
 
         self.cbo_device.Bind(wx.EVT_TEXT, self.on_selected_index_changed_cbo_device)
@@ -437,6 +459,7 @@ class MainFrame(wx.Frame):
         for control in editable_comboboxes:
             persistent_manager_register(self.persistence_manager, control, EditableComboBoxPersistentHandler)
         persistent_manager_restore_all(self.persistence_manager)
+        self.spn_image_quality.Enable(self.cbo_image_format.GetValue() != "png")
         self.update_controls()
 
     def update_controls(self):
@@ -500,6 +523,9 @@ class MainFrame(wx.Frame):
     def update_model_comment(self):
         comment = T(MODEL_INFO[self.cbo_model.GetValue()].get("comment", ""))
         self.lbl_model_comment.SetLabel(comment)
+
+    def on_selected_index_changed_cbo_image_format(self, event):
+        self.spn_image_quality.Enable(self.cbo_image_format.GetValue() != "png")
 
     def on_selected_index_changed_cbo_model(self, event):
         self.update_model_comment()
@@ -642,6 +668,8 @@ class MainFrame(wx.Frame):
             rotate_right=rotate_right,
             rotate_left=rotate_left,
             disable_exif_transpose=not self.chk_exif_transpose.GetValue(),
+            format=self.cbo_image_format.GetValue(),
+            image_quality=self.spn_image_quality.GetValue(),
             vf=vf,
             grain=(float(self.cbo_grain_noise.GetValue()) > 0.0 and self.chk_grain_noise.GetValue()),
             grain_strength=float(self.cbo_grain_noise.GetValue()),
