@@ -212,7 +212,7 @@ To output transparent 3D video, choose one of the following container, codec, an
 - **WebM / MKV (VP9 Alpha)**: `--video-format webm` (or `mkv`) `--video-codec libvpx-vp9 --pix-fmt yuva420p`
 - **MKV (FFV1 Lossless)**: `--video-format mkv --video-codec ffv1 --pix-fmt yuva420p`
 
-For images, `--format png` or `--format webp` supports transparency.
+For images, `--format png`, `--format webp`, or `--format jxl` supports transparency. JPEG XL (`.jxl`) input and `--format jxl` output require the optional `pillow-jxl-plugin` package (`pip install pillow-jxl-plugin`), which is not installed by default. `--image-quality` (1-100) sets the output quality for `jpeg`/`webp`/`jxl`; 100 means lossless for `webp`/`jxl`. If not specified, `jpeg` uses quality 95 and `webp`/`jxl` are lossless. The GUI has an equivalent Quality control (default 100).
 
 ### Green Screen Fallback for Non-Alpha Formats
 

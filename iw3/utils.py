@@ -282,25 +282,40 @@ def get_image_ext(format):
         return ".webp"
     elif format == "jpeg":
         return ".jpg"
+    elif format == "jxl":
+        return ".jxl"
     else:
         raise NotImplementedError(format)
 
 
-def save_image(im, output_filename, format="png", png_info=None, png_compress_level=6):
+def save_image(im, output_filename, format="png", png_info=None, png_compress_level=6, quality: int | None = None):
+    # quality: 1-100 for jpeg/webp/jxl. 100 means lossless for webp/jxl.
+    # None keeps the legacy defaults (jpeg quality 95, webp/jxl lossless).
+    if quality is not None and not 1 <= quality <= 100:
+        raise ValueError(f"quality must be between 1 and 100: {quality}")
     if format == "png":
         options = {
             "compress_level": png_compress_level,
             "pnginfo": png_info,
         }
     elif format == "webp":
-        options = {"quality": 95, "method": 4, "lossless": True}
+        if quality is None or quality >= 100:
+            options = {"quality": 95, "method": 4, "lossless": True}
+        else:
+            options = {"quality": quality, "method": 4, "lossless": False}
     elif format == "jpeg":
         options = {
-            "quality": 95,
+            "quality": 95 if quality is None else quality,
             "subsampling": "4:2:0",
         }
         if im.mode == "RGBA":
             im = im.convert("RGB")
+    elif format == "jxl":
+        IL.ensure_jpeg_xl()
+        if quality is None or quality >= 100:
+            options = {"lossless": True}
+        else:
+            options = {"quality": quality, "lossless": False}
     else:
         raise NotImplementedError(format)
 
@@ -315,6 +330,8 @@ def resolve_image_format(output_filename, default_format="png"):
         return "webp"
     elif ext in {".jpg", ".jpeg"}:
         return "jpeg"
+    elif ext == ".jxl":
+        return "jxl"
     return default_format
 
 
@@ -369,9 +386,13 @@ def tensor_to_pil(rgb, format="png", alpha=None):
     return to_pil_image(rgb, alpha=alpha)
 
 
-def save_tensor_image(rgb, output_filename, format="png", png_info=None, alpha=None, png_compress_level=6):
+def save_tensor_image(
+    rgb, output_filename, format="png", png_info=None, alpha=None, png_compress_level=6, quality=None
+):
     im = tensor_to_pil(rgb, format=format, alpha=alpha)
-    save_image(im, output_filename, format=format, png_info=png_info, png_compress_level=png_compress_level)
+    save_image(
+        im, output_filename, format=format, png_info=png_info, png_compress_level=png_compress_level, quality=quality
+    )
 
 
 def preprocess_image(x, args):
@@ -932,7 +953,7 @@ def process_images(files, output_dir, args, depth_model, side_model, title=None)
             rgb, alpha = extract_image_rgb_alpha(im, device=args.state["device"])
             output = process_image(rgb, args, depth_model, side_model, alpha=alpha)
             output_im = tensor_to_pil(output, format=args.format)
-            f = pool.submit(save_image, output_im, output_filename, format=args.format)
+            f = pool.submit(save_image, output_im, output_filename, format=args.format, quality=args.image_quality)
             # f.result() # for debug
 
             futures.append(f)
@@ -1708,7 +1729,7 @@ def process_video_keyframes(input_filename, output_path, args, depth_model, side
                 + get_image_ext(args.format),
             )
             output_im = tensor_to_pil(output, format=args.format)
-            f = pool.submit(save_image, output_im, output_filename, format=args.format)
+            f = pool.submit(save_image, output_im, output_filename, format=args.format, quality=args.image_quality)
             futures.append(f)
             while len(futures) >= IMAGE_IO_QUEUE_MAX:
                 futures.popleft().result()
@@ -2566,7 +2587,7 @@ def process_config_images(config, args, side_model):
 
                 output_filename = path.join(output_dir, make_output_filename(rgb_filename, args, video=False))
                 sbs_im = tensor_to_pil(sbs, format=args.format)
-                f = pool.submit(save_image, sbs_im, output_filename, format=args.format)
+                f = pool.submit(save_image, sbs_im, output_filename, format=args.format, quality=args.image_quality)
                 futures.append(f)
                 pbar.update(1)
                 if suspend_event is not None:
@@ -2927,7 +2948,14 @@ def create_parser(required_true=True):
         help="video container format",
     )
     parser.add_argument(
-        "--format", "-f", type=str, default="png", choices=["png", "webp", "jpeg"], help="output image format"
+        "--format", "-f", type=str, default="png", choices=["png", "webp", "jpeg", "jxl"], help="output image format"
+    )
+    parser.add_argument(
+        "--image-quality",
+        type=int,
+        default=None,
+        help="output image quality (1-100) for jpeg/webp/jxl. 100 means lossless for webp/jxl. "
+        "If not specified, jpeg uses 95 and webp/jxl are lossless",
     )
     parser.add_argument("--video-codec", "-vc", type=str, default=None, help="video codec")
     parser.add_argument(
@@ -3138,6 +3166,12 @@ def iw3_main(args):
     if path.normpath(args.input) == path.normpath(args.output):
         raise ValueError("input and output must be different file")
 
+    if args.image_quality is not None and not 1 <= args.image_quality <= 100:
+        raise ValueError(f"--image-quality must be between 1 and 100: {args.image_quality}")
+
+    if args.format == "jxl" or path.splitext(args.output)[-1].lower() == ".jxl":
+        IL.ensure_jpeg_xl()
+
     if args.export and is_yaml(args.input):
         raise ValueError("YAML file input does not support --export")
 
@@ -3316,7 +3350,7 @@ def iw3_main(args):
         )
         output = process_image(rgb, args, depth_model, side_model, alpha=alpha)
         make_parent_dir(output_filename)
-        save_tensor_image(output, output_filename, format=output_format)
+        save_tensor_image(output, output_filename, format=output_format, quality=args.image_quality)
     else:
         raise ValueError("Unrecognized file type")
 

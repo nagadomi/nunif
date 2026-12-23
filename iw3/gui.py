@@ -196,11 +196,18 @@ class MainFrame(wx.Frame):
         self.sep_image_format = wx.StaticLine(self.pnl_file_option, size=self.FromDIP((2, 16)), style=wx.LI_VERTICAL)
         self.lbl_image_format = wx.StaticText(self.pnl_file_option, label=" " + T("Image Format"))
         self.cbo_image_format = wx.ComboBox(
-            self.pnl_file_option, choices=["png", "jpeg", "webp"], name="cbo_image_format"
+            self.pnl_file_option, choices=["png", "jpeg", "webp", "jxl"], name="cbo_image_format"
         )
         self.cbo_image_format.SetEditable(False)
         self.cbo_image_format.SetSelection(0)
         self.cbo_image_format.SetToolTip(T("Output Image Format"))
+
+        self.lbl_image_quality = wx.StaticText(self.pnl_file_option, label=" " + T("Quality"))
+        self.spn_image_quality = wx.SpinCtrl(
+            self.pnl_file_option, value="100", min=1, max=100, size=self.FromDIP((64, -1)), name="spn_image_quality"
+        )
+        self.spn_image_quality.SetToolTip(T("Output Image Quality for jpeg/webp/jxl (100 means lossless for webp/jxl)"))
+        self.spn_image_quality.Disable()
 
         layout = wx.BoxSizer(wx.HORIZONTAL)
         layout.AddSpacer(4)
@@ -213,6 +220,8 @@ class MainFrame(wx.Frame):
         layout.Add(self.sep_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.lbl_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.cbo_image_format, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.lbl_image_quality, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
+        layout.Add(self.spn_image_quality, flag=wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
         self.pnl_file_option.SetSizer(layout)
 
         # options panel
@@ -795,6 +804,7 @@ class MainFrame(wx.Frame):
         self.chk_ema_normalize.Bind(wx.EVT_CHECKBOX, self.on_changed_chk_ema_normalize)
 
         self.cbo_stereo_format.Bind(wx.EVT_TEXT, self.on_selected_index_changed_cbo_stereo_format)
+        self.cbo_image_format.Bind(wx.EVT_TEXT, self.on_selected_index_changed_cbo_image_format)
 
         self.cbo_pad_mode.Bind(wx.EVT_TEXT, self.update_pad_mode)
 
@@ -1027,6 +1037,9 @@ class MainFrame(wx.Frame):
         self.update_divergence_warning()
         self.update_preserve_screen_border()
         self.update_inpaint_options()
+
+    def on_selected_index_changed_cbo_image_format(self, event):
+        self.spn_image_quality.Enable(self.cbo_image_format.GetValue() != "png")
 
     def on_selected_index_changed_cbo_stereo_format(self, event):
         self.update_input_option_state()
@@ -1360,6 +1373,7 @@ class MainFrame(wx.Frame):
             scene_detect=scene_detect,
             disable_scene_cache=disable_scene_cache,
             format=self.cbo_image_format.GetValue(),
+            image_quality=self.spn_image_quality.GetValue(),
             max_fps=self.grp_video.max_fps,
             pix_fmt=self.grp_video.pix_fmt,
             colorspace=self.grp_video.colorspace,
@@ -1594,6 +1608,7 @@ class MainFrame(wx.Frame):
                 persistent_manager_register(manager, control, EditableComboBoxPersistentHandler)
             persistent_manager_restore_all(manager, exclude_names)
             persistent_manager_unregister_all(manager)
+            self.spn_image_quality.Enable(self.cbo_image_format.GetValue() != "png")
         finally:
             if not restore_path:
                 self.pnl_file.set_input_path(input_path)

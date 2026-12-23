@@ -11,6 +11,21 @@ from PIL import Image, ImageCms, ImageOps, PngImagePlugin, UnidentifiedImageErro
 from ..logger import logger
 from ..transforms.functional import quantize256
 
+try:
+    import pillow_jxl  # noqa: F401
+
+    JPEG_XL_AVAILABLE = True
+except ImportError:
+    JPEG_XL_AVAILABLE = False
+
+
+def ensure_jpeg_xl():
+    if not JPEG_XL_AVAILABLE:
+        raise RuntimeError(
+            "JPEG XL support requires pillow-jxl-plugin. Install it with `pip install pillow-jxl-plugin`."
+        )
+
+
 sRGB_profile = ImageCms.createProfile("sRGB")
 CIE_Gray_profile = ImageCms.ImageCmsProfile(
     io.BytesIO(
@@ -216,9 +231,9 @@ def decode_image(buff, filename=None, color=None, keep_alpha=False, bg_color=255
             return None, None
 
 
-def encode_image(im, format="png", meta=None, bg_color=255, **save_options):
+def encode_image(im, format="png", meta=None, bg_color=255, quality: int | None = None, **save_options):
     with io.BytesIO() as fp:
-        save_image(im, fp, meta=meta, bg_color=bg_color, format=format, save_options=save_options)
+        save_image(im, fp, meta=meta, bg_color=bg_color, format=format, quality=quality, **save_options)
         return fp.getvalue()
 
 
@@ -271,7 +286,11 @@ def to_image(im, alpha=None, depth=None):
     return im
 
 
-def save_image(im, filename, format="png", meta=None, bg_color=255, **save_options):
+def save_image(im, filename, format="png", meta=None, bg_color=255, quality: int | None = None, **save_options):
+    # quality: 1-100 for jpeg/webp/jxl. 100 means lossless for webp/jxl.
+    # None keeps the legacy defaults (jpeg quality 95, webp/jxl lossless).
+    if quality is not None and not 1 <= quality <= 100:
+        raise ValueError(f"quality must be between 1 and 100: {quality}")
     icc_profile = None
     if meta is not None:
         assert meta["engine"] == "pil"
@@ -319,7 +338,10 @@ def save_image(im, filename, format="png", meta=None, bg_color=255, **save_optio
         }
     elif format == "webp":
         # TODO: gamma
-        options = {"icc_profile": icc_profile, "quality": 20, "method": 4, "lossless": True}
+        if quality is None or quality >= 100:
+            options = {"icc_profile": icc_profile, "quality": 20, "method": 4, "lossless": True}
+        else:
+            options = {"icc_profile": icc_profile, "quality": quality, "method": 4, "lossless": False}
         if im.mode in {"I", "I;16"}:
             # webp does not support 16bit grayscale
             im = convert_i2l(im)
@@ -328,7 +350,7 @@ def save_image(im, filename, format="png", meta=None, bg_color=255, **save_optio
         format = "jpeg"  # fix format name
         options = {
             "icc_profile": icc_profile,
-            "quality": 95,
+            "quality": 95 if quality is None else quality,
             "subsampling": "4:4:4",
         }
         if im.mode in {"LA", "RGBA"}:
@@ -339,6 +361,15 @@ def save_image(im, filename, format="png", meta=None, bg_color=255, **save_optio
         if im.mode in {"I", "I;16"}:
             # jpeg does not support 16bit grayscale
             im = convert_i2l(im)
+    elif format == "jxl":
+        ensure_jpeg_xl()
+        # TODO: gamma
+        if quality is None or quality >= 100:
+            options = {"icc_profile": icc_profile, "lossless": True}
+        else:
+            options = {"icc_profile": icc_profile, "quality": quality, "lossless": False}
+    else:
+        raise NotImplementedError(format)
 
     options.update(save_options)
     im.save(filename, format=format, **options)

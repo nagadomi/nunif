@@ -22,6 +22,10 @@ When `--format jpeg` is specified, the transparent areas of the image will be se
 
 When `--format jpeg` or `--format webp` is specified, image-gamma value(gAMA) is ignored (removed from the output image).
 
+JPEG XL (`.jxl`) input and `--format jxl` output are available when the optional `pillow-jxl-plugin` package is installed (`pip install pillow-jxl-plugin`). It is not installed by default.
+
+`--image-quality` (1-100) sets the output quality for `jpeg`/`webp`/`jxl`; 100 means lossless for `webp`/`jxl`. If not specified, `jpeg` uses quality 95 and `webp`/`jxl` are lossless. The GUI has an equivalent Quality control (default 100).
+
 # Note for ubuntu image viewer
 
 In Ubuntu 22.04, gThumb(default image viewer) has a bug in rendering webp's alpha channel. If you encounter any problems with the alpha channel, please check it with google-chrome.
