@@ -212,6 +212,9 @@ class MainFrame(wx.Frame):
             name="opt_noise_level",
         )
         self.opt_noise_level.SetSelection(1)
+        self.chk_auto_denoise = wx.CheckBox(self.grp_sr, label=T("Auto Denoise"), name="chk_auto_denoise")
+        self.chk_auto_denoise.SetValue(False)
+        self.chk_auto_denoise.SetToolTip(T("Denoise only JPEG, lossy WebP and JPEG-derived JXL inputs"))
 
         self.opt_upscaling = wx.RadioBox(
             self.grp_sr, label=T("upscaling"), choices=[T("up_none"), "2x", "4x"], name="opt_upscaling"
@@ -225,6 +228,7 @@ class MainFrame(wx.Frame):
         layout.Add(self.lbl_model_comment, (0, 2), (1, 1), flag=wx.ALIGN_CENTER_VERTICAL)
         layout.Add(self.opt_upscaling, (1, 0), (1, 3), flag=wx.ALL | wx.EXPAND)
         layout.Add(self.opt_noise_level, (2, 0), (1, 3), flag=wx.ALL | wx.EXPAND)
+        layout.Add(self.chk_auto_denoise, (3, 0), (1, 3), flag=wx.ALL | wx.EXPAND)
 
         sizer_sr = wx.StaticBoxSizer(self.grp_sr, wx.VERTICAL)
         sizer_sr.Add(layout, 1, wx.ALL | wx.EXPAND, 8)
@@ -626,6 +630,7 @@ class MainFrame(wx.Frame):
             model_dir=MODEL_INFO[self.cbo_model.GetValue()]["model_dir"],
             noise_level=noise_level,
             method=method,
+            auto_denoise=self.chk_auto_denoise.GetValue(),
             yes=True,  # TODO: remove this
             max_fps=self.grp_video.max_fps,
             pix_fmt=self.grp_video.pix_fmt,
