@@ -10,6 +10,8 @@
 "Skip processing when the output file already exists": "出力ファイルが存在する場合に処理をスキップ"
 "Process all subfolders": "すべてのサブフォルダを処理"
 "EXIF Transpose": "EXIF回転補正"
+"Auto Denoise": "ノイズ除去（自動判別）"
+"Denoise only JPEG, lossy WebP and JPEG-derived JXL inputs": "JPEG・不可逆WebP・JPEG由来JXLのみノイズ除去"
 "Transpose images according to EXIF Orientaion Tag": "EXIF Orientation Tagに従って画像を転置"
 "Play": "再生"
 

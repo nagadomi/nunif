@@ -41,6 +41,53 @@ def make_output_filename(input_filename, args, video=False):
         return set_image_ext(basename, args.format)
 
 
+def needs_denoise(filename: str) -> bool:
+    """Auto-denoise decision based on the input file content.
+
+    Denoise only for JPEG, lossy WebP, and JPEG-derived JXL (with a
+    `jbrd` box). Lossless PNG/WebP/JXL and lossy JXL are not denoised.
+    """
+    try:
+        with open(filename, "rb") as f:
+            head = f.read(64 * 1024)
+    except OSError:
+        return False
+    if head.startswith(b"\xff\xd8\xff"):
+        return True  # JPEG
+    if head.startswith(b"\x89PNG"):
+        return False
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        # VP8L: lossless, VP8 /VP8X with lossy frame: lossy
+        if head[12:16] == b"VP8L":
+            return False
+        if head[12:16] == b"VP8 ":
+            return True
+        if head[12:16] == b"VP8X":
+            return b"VP8 " in head and b"VP8L" not in head
+        return False
+    if head.startswith(b"\x00\x00\x00\x0cJXL \r\n\x87\n"):
+        # JXL container: denoise only when JPEG reconstruction data exists
+        offset = 0
+        while offset + 8 <= len(head):
+            size = int.from_bytes(head[offset : offset + 4], "big")
+            box_type = head[offset + 4 : offset + 8]
+            if box_type == b"jbrd":
+                return True
+            if box_type == b"brob" and head[offset + 8 : offset + 12] == b"jbrd":
+                return True
+            if size == 1:
+                if offset + 16 > len(head):
+                    break
+                size = int.from_bytes(head[offset + 8 : offset + 16], "big")
+            elif size == 0:
+                break
+            if size < 8:
+                break
+            offset += size
+        return False
+    return False
+
+
 @torch.inference_mode()
 def process_image(ctx, im, meta, args):
     if args.rotate_left:
@@ -52,17 +99,25 @@ def process_image(ctx, im, meta, args):
     if rgb.shape[0] == 1:
         rgb = rgb.repeat(3, 1, 1)
 
-    rgb, alpha = ctx.convert(
-        rgb,
-        alpha,
-        args.method,
-        args.noise_level,
-        args.tile_size,
-        args.batch_size,
-        args.tta,
-        enable_amp=not args.disable_amp,
-        output_device=args.state["device"],
-    )
+    method = args.method
+    if getattr(args, "auto_denoise", False) and method in {"noise", "noise_scale", "noise_scale4x"}:
+        if not needs_denoise(meta["filename"]):
+            method = {"noise": None, "noise_scale": "scale", "noise_scale4x": "scale4x"}[method]
+    if method is None:
+        pass  # auto-denoise decided against denoising at 1x: keep the image as-is
+    else:
+        rgb, alpha = ctx.convert(
+            rgb,
+            alpha,
+            method,
+            args.method,
+            args.noise_level,
+            args.tile_size,
+            args.batch_size,
+            args.tta,
+            enable_amp=not args.disable_amp,
+            output_device=args.state["device"],
+        )
     if args.grain:
         noise = rgb_noise_like(rgb)
         # grain_strength = 1/2 for image
@@ -266,6 +321,12 @@ def create_parser(required_true=True):
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     parser.add_argument("--model-dir", type=str, help="model dir")
     parser.add_argument("--noise-level", "-n", type=int, default=0, choices=[0, 1, 2, 3], help="noise level")
+    parser.add_argument(
+        "--auto-denoise",
+        action="store_true",
+        help="denoise only JPEG, lossy WebP and JPEG-derived JXL inputs; "
+        "skip denoising for lossless PNG/WebP/JXL and lossy JXL",
+    )
     parser.add_argument(
         "--method",
         "-m",
@@ -491,6 +552,10 @@ def waifu2x_main(args):
 
     ctx = Waifu2x(model_dir=model_dir, gpus=args.gpu)
     ctx.load_model(args.method, args.noise_level)
+    if getattr(args, "auto_denoise", False) and args.method == "noise_scale4x":
+        # Also load the scale-only model for inputs that skip denoising.
+        # load_model("noise_scale") already loads "scale" for the alpha channel.
+        ctx.load_model("scale4x", -1)
     if args.compile:
         # Force `batch_size=1` to avoid recompilation.
         args.batch_size = 1
