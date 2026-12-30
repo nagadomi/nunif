@@ -14,6 +14,8 @@ def set_image_ext(filename, format):
         return filename + ".webp"
     elif format in {"jpg", "jpeg"}:
         return filename + ".jpg"
+    elif format == "jxl":
+        return filename + ".jxl"
     else:
         raise NotImplementedError(f"{format}")
 

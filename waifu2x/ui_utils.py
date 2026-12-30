@@ -99,7 +99,16 @@ def process_images(ctx, files, output_dir, args, title=None):
             if args.resume and path.exists(output_filename):
                 continue
             output = process_image(ctx, im, meta, args)
-            futures.append(pool.submit(IL.save_image, output, filename=output_filename, meta=meta, format=args.format))
+            futures.append(
+                pool.submit(
+                    IL.save_image,
+                    output,
+                    filename=output_filename,
+                    meta=meta,
+                    format=args.format,
+                    quality=args.image_quality,
+                )
+            )
             pbar.update(1)
             if args.state["stop_event"] is not None and args.state["stop_event"].is_set():
                 break
@@ -289,7 +298,14 @@ def create_parser(required_true=True):
     )
     parser.add_argument("--depth", type=int, help="bit-depth of output image. enabled only with `--image-lib wand`")
     parser.add_argument(
-        "--format", "-f", type=str, default="png", choices=["png", "webp", "jpeg"], help="output image format"
+        "--format", "-f", type=str, default="png", choices=["png", "webp", "jpeg", "jxl"], help="output image format"
+    )
+    parser.add_argument(
+        "--image-quality",
+        type=int,
+        default=None,
+        help="output image quality (1-100) for jpeg/webp/jxl. 100 means lossless for webp/jxl. "
+        "If not specified, jpeg uses 95 and webp/jxl are lossless",
     )
     parser.add_argument(
         "--style",
@@ -468,6 +484,14 @@ def waifu2x_main(args):
     if path.normpath(args.input) == path.normpath(args.output):
         raise ValueError("input and output must be different file")
 
+    if args.image_quality is not None and not 1 <= args.image_quality <= 100:
+        raise ValueError(f"--image-quality must be between 1 and 100: {args.image_quality}")
+
+    if args.format == "jxl" or path.splitext(args.output)[-1].lower() == ".jxl":
+        if args.image_lib == "wand":
+            raise ValueError("--format jxl is only supported with --image-lib pil")
+        IL.ensure_jpeg_xl()
+
     # alias for typo
     if args.method == "scale2x":
         args.method = "scale"
@@ -538,7 +562,7 @@ def waifu2x_main(args):
         else:
             _, ext = path.splitext(args.output)
             fmt = ext.lower()[1:]
-            if fmt not in {"png", "webp", "jpeg", "jpg"}:
+            if fmt not in {"png", "webp", "jpeg", "jpg", "jxl"}:
                 raise ValueError(f"Unable to recognize image extension: {fmt}")
             output_filename = args.output
         if args.resume and path.exists(output_filename):
@@ -548,4 +572,4 @@ def waifu2x_main(args):
         )
         output = process_image(ctx, im, meta, args)
         make_parent_dir(output_filename)
-        IL.save_image(output, filename=output_filename, meta=meta, format=fmt)
+        IL.save_image(output, filename=output_filename, meta=meta, format=fmt, quality=args.image_quality)

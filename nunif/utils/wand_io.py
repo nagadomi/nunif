@@ -168,7 +168,7 @@ def restore(im, meta):
     return im
 
 
-def encode_image(im, format="png", meta=None):
+def encode_image(im, format="png", meta=None, quality: int | None = None):
     with im.convert(format) as out, io.BytesIO() as fp:
         if meta is not None:
             out = restore(out, meta)
@@ -176,17 +176,21 @@ def encode_image(im, format="png", meta=None):
             out.depth = 8
         if format in {"jpg", "jpeg"}:
             out.options["jpeg:sampling-factor"] = "1x1,1x1,1x1"
-            out.compression_quality = 95
+            out.compression_quality = 95 if quality is None else quality
             out.background_color = Color("white")
             out.alpha_channel = "remove"
 
         elif format == "webp":
-            library.MagickSetOption(out.wand, b"webp:lossless", b"true")
+            if quality is None or quality >= 100:
+                library.MagickSetOption(out.wand, b"webp:lossless", b"true")
+            else:
+                library.MagickSetOption(out.wand, b"webp:lossless", b"false")
+                out.compression_quality = quality
 
         out.save(file=fp)
         return fp.getvalue()
 
 
-def save_image(im, filename, format="png", meta=None):
+def save_image(im, filename, format="png", meta=None, quality: int | None = None):
     with open(filename, "wb") as fp:
-        fp.write(encode_image(im, format=format, meta=meta))
+        fp.write(encode_image(im, format=format, meta=meta, quality=quality))
