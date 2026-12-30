@@ -312,6 +312,9 @@ def save_image(im, output_filename, format="png", png_info=None, png_compress_le
             im = im.convert("RGB")
     elif format == "jxl":
         IL.ensure_jpeg_xl()
+        if IL.JPEG_XL_BACKEND == "pylibjxl" and im.mode in {"I", "I;16"}:
+            # pylibjxl only writes 8bit JXL
+            im = IL.convert_i2l(im)
         if quality is None or quality >= 100:
             options = {"lossless": True}
         else:

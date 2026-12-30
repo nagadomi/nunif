@@ -30,6 +30,7 @@ cryptography
 
 # depthpro da3
 pillow_heif
+pylibjxl>=0.6.0
 # da3
 safetensors
 einops

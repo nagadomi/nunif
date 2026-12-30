@@ -194,7 +194,7 @@ def test_save_image_quality(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         ("webp_80.webp", "webp", 80, {"quality": 80, "lossless": False}),
     ]
     try:
-        import pillow_jxl  # noqa: F401
+        import pylibjxl  # noqa: F401
     except ImportError:
         pass
     else:

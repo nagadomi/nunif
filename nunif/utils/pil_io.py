@@ -12,18 +12,25 @@ from ..logger import logger
 from ..transforms.functional import quantize256
 
 try:
-    import pillow_jxl  # noqa: F401
+    import pylibjxl
 
+    pylibjxl.register_pillow()
     JPEG_XL_AVAILABLE = True
+    JPEG_XL_BACKEND = "pylibjxl"
 except ImportError:
-    JPEG_XL_AVAILABLE = False
+    try:
+        import pillow_jxl  # noqa: F401
+
+        JPEG_XL_AVAILABLE = True
+        JPEG_XL_BACKEND = "pillow_jxl"
+    except ImportError:
+        JPEG_XL_AVAILABLE = False
+        JPEG_XL_BACKEND = None
 
 
 def ensure_jpeg_xl():
     if not JPEG_XL_AVAILABLE:
-        raise RuntimeError(
-            "JPEG XL support requires pillow-jxl-plugin. Install it with `pip install pillow-jxl-plugin`."
-        )
+        raise RuntimeError("JPEG XL support requires pylibjxl. Install it with `pip install pylibjxl`.")
 
 
 sRGB_profile = ImageCms.createProfile("sRGB")
@@ -363,6 +370,9 @@ def save_image(im, filename, format="png", meta=None, bg_color=255, quality: int
             im = convert_i2l(im)
     elif format == "jxl":
         ensure_jpeg_xl()
+        if JPEG_XL_BACKEND == "pylibjxl" and im.mode in {"I", "I;16"}:
+            # pylibjxl only writes 8bit JXL
+            im = convert_i2l(im)
         # TODO: gamma
         if quality is None or quality >= 100:
             options = {"icc_profile": icc_profile, "lossless": True}
